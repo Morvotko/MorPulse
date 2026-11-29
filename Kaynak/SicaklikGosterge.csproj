@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <UseWindowsForms>true</UseWindowsForms>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Resources/Panel.ico</ApplicationIcon>
+    <AssemblyName>SicaklikGosterge</AssemblyName>
+    <Product>Sıcaklık Gösterge</Product>
+    <DebugType>embedded</DebugType>
+    <PublishSingleFile>true</PublishSingleFile>
+    <SelfContained>true</SelfContained>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+    <SatelliteResourceLanguages>tr;en</SatelliteResourceLanguages>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <DefaultItemExcludes>$(DefaultItemExcludes);.build/**;dist/**</DefaultItemExcludes>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="LibreHardwareMonitorLib" Version="0.9.6" />
+    <EmbeddedResource Include="Resources/PawnIO_setup.exe" LogicalName="PawnIO_setup.exe" />
+    <EmbeddedResource Include="Resources/Panel.ico" LogicalName="Panel.ico" />
+    <EmbeddedResource Include="Resources/PresentMon.exe" LogicalName="PresentMon.exe" />
+    <EmbeddedResource Include="Resources/PresentMon-LICENSE.txt" LogicalName="PresentMon-LICENSE.txt" />
+  </ItemGroup>
+</Project>
