@@ -1,3 +1,4 @@
+# Genel yoksayma kuralları depo kökündeki .gitignore dosyasında tanımlıdır.
 .build/
 bin/
 obj/

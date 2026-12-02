@@ -1,6 +1,6 @@
 using System.Globalization;
 
-namespace SicaklikGosterge;
+namespace MorPulse;
 
 internal static class Metrics
 {
@@ -44,7 +44,7 @@ internal sealed class Measurement(Sample sample)
 
     public void Update(Sample next)
     {
-        if (next.Value is float value && float.IsFinite(value))
+        if (IsValidReading(next, out float value))
         {
             if (Sample.Source is not null && !StringComparer.Ordinal.Equals(Sample.Source, next.Source))
                 Reset();
@@ -57,6 +57,24 @@ internal sealed class Measurement(Sample sample)
         {
             Sample = next with { Value = null, Source = Sample.Source ?? next.Source };
         }
+    }
+
+    private static bool IsValidReading(Sample sample, out float value)
+    {
+        if (sample.Value is not float number || !float.IsFinite(number))
+        {
+            value = default;
+            return false;
+        }
+
+        if (sample.Unit == "°C" && (number <= 0f || number > 200f))
+        {
+            value = default;
+            return false;
+        }
+
+        value = number;
+        return true;
     }
 
     public void MarkUnavailable() => Sample = Sample with { Value = null };

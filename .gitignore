@@ -1,3 +1,34 @@
+# Proje çıktıları ve yerel arşivler
+/MorPulse.exe
+/MorPulse-Kurulum-x64.exe
 /SicaklikGosterge.exe
 /SicaklikGosterge-Kurulum-x64.exe
 /Kaynak/OncekiSurum/
+/dist/
+SHA256SUMS.txt
+
+# .NET derleme ve test çıktıları
+bin/
+obj/
+.build/
+TestResults/
+*.pdb
+*.log
+*.cache
+*.tmp
+*.nupkg
+*.snupkg
+
+# Visual Studio / IDE dosyaları
+.vs/
+.idea/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+
+# Windows sistem dosyaları
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+desktop.ini

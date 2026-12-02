@@ -1,7 +1,7 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 
-namespace SicaklikGosterge;
+namespace MorPulse;
 
 internal sealed class MonitorWindow : Form
 {
@@ -12,6 +12,7 @@ internal sealed class MonitorWindow : Form
     private readonly LinkLabel driverLink;
     private readonly TableLayoutPanel dashboard;
     private readonly Panel pages;
+    private readonly CheckBox startupCheckBox;
     private readonly OverlayPreferences initialOverlayAppearance;
     private OverlayOptionsPage? overlayOptions;
     private readonly Dictionary<string, DialGauge> cards = new();
@@ -21,6 +22,8 @@ internal sealed class MonitorWindow : Form
     private readonly Icon panelIcon;
     private bool arrangingCards;
     private bool showingDashboard = true;
+    private bool updatingStartupCheckBox;
+    private bool startupInitialized;
 
     public event Action? ResetRequested;
     public event Action? SettingsRequested;
@@ -31,7 +34,7 @@ internal sealed class MonitorWindow : Form
 
     public MonitorWindow(OverlayPreferences? appearance = null)
     {
-        Text = "Sıcaklık Gösterge";
+        Text = "MorPulse";
         using var iconData = typeof(MonitorWindow).Assembly.GetManifestResourceStream("Panel.ico")
             ?? throw new InvalidOperationException("Uygulama simgesi bulunamadı.");
         panelIcon = new Icon(iconData);
@@ -111,7 +114,20 @@ internal sealed class MonitorWindow : Form
             Margin = new Padding(8, 0, 0, 0),
             Visible = false
         };
-        driverLink.LinkClicked += async (_, _) => await InstallDriverAsync();
+        driverLink.LinkClicked += async (_, _) =>
+        {
+            try
+            {
+                await InstallDriverAsync();
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine(ex);
+                if (!IsDisposed)
+                    MessageBox.Show(this, "Sürücü kurulumu sırasında beklenmeyen bir hata oluştu.",
+                        Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+        };
         footer.Controls.Add(driverLink, 1, 0);
         layout.Controls.Add(footer, 0, 2);
 
@@ -123,18 +139,49 @@ internal sealed class MonitorWindow : Form
             AutoSize = true,
             AutoSizeMode = AutoSizeMode.GrowAndShrink,
             BackColor = DialGauge.PanelColor,
-            Padding = new Padding(18, 2, 18, 1),
+            Padding = Padding.Empty,
             WrapContents = false,
             Margin = Padding.Empty,
             AccessibleRole = AccessibleRole.PageTabList
         };
-        navigation.Paint += (_, args) =>
-        {
-            using var line = new Pen(DialGauge.BorderColor);
-            args.Graphics.DrawLine(line, 0, navigation.Height - 1, navigation.Width, navigation.Height - 1);
-        };
         navigation.Controls.Add(CreateTabButton("Donanım paneli", true));
         navigation.Controls.Add(CreateTabButton("Oyun göstergesi", false));
+
+        startupCheckBox = new CheckBox
+        {
+            Text = "Windows ile başlat",
+            AutoSize = true,
+            Anchor = AnchorStyles.Right,
+            ForeColor = DialGauge.MutedColor,
+            BackColor = DialGauge.PanelColor,
+            Margin = new Padding(12, 0, 0, 0),
+            Cursor = Cursors.Hand,
+            Enabled = false
+        };
+        startupCheckBox.CheckedChanged += OnStartupCheckBoxChanged;
+
+        var navigationBar = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            BackColor = DialGauge.PanelColor,
+            Padding = new Padding(18, 2, 18, 1),
+            Margin = Padding.Empty,
+            ColumnCount = 2,
+            RowCount = 1
+        };
+        navigationBar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        navigationBar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        navigationBar.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        navigationBar.Paint += (_, args) =>
+        {
+            using var line = new Pen(DialGauge.BorderColor);
+            args.Graphics.DrawLine(line, 0, navigationBar.Height - 1, navigationBar.Width, navigationBar.Height - 1);
+        };
+        navigationBar.Resize += (_, _) => navigationBar.Invalidate();
+        navigationBar.Controls.Add(navigation, 0, 0);
+        navigationBar.Controls.Add(startupCheckBox, 1, 0);
 
         pages = new Panel { Dock = DockStyle.Fill, Margin = Padding.Empty };
         pages.Controls.Add(layout);
@@ -142,7 +189,7 @@ internal sealed class MonitorWindow : Form
         shell.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         shell.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         shell.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        shell.Controls.Add(navigation, 0, 0);
+        shell.Controls.Add(navigationBar, 0, 0);
         shell.Controls.Add(pages, 0, 1);
         Controls.Add(shell);
         DpiChanged += (_, _) => BeginInvoke((Action)(() =>
@@ -258,6 +305,76 @@ internal sealed class MonitorWindow : Form
         var area = Screen.FromControl(this).WorkingArea;
         Size = new Size(Math.Min(Width, area.Width), Math.Min(Height, area.Height));
         base.OnLoad(e);
+        if (!startupInitialized)
+        {
+            startupInitialized = true;
+            _ = LoadStartupStateAsync();
+        }
+    }
+
+    private async Task LoadStartupStateAsync()
+    {
+        bool enabled = false;
+        try
+        {
+            enabled = await Task.Run(WindowsStartup.IsEnabled);
+        }
+        catch (Exception ex)
+        {
+            Debug.WriteLine(ex);
+        }
+
+        if (IsDisposed || startupCheckBox.IsDisposed)
+            return;
+
+        SetStartupCheckBoxState(enabled);
+        startupCheckBox.Enabled = true;
+    }
+
+    private void SetStartupCheckBoxState(bool checkedState)
+    {
+        updatingStartupCheckBox = true;
+        try
+        {
+            startupCheckBox.Checked = checkedState;
+            startupCheckBox.ForeColor = checkedState ? DialGauge.TextColor : DialGauge.MutedColor;
+        }
+        finally
+        {
+            updatingStartupCheckBox = false;
+        }
+    }
+
+    private async void OnStartupCheckBoxChanged(object? sender, EventArgs e)
+    {
+        if (updatingStartupCheckBox || !startupCheckBox.Enabled)
+            return;
+
+        bool targetState = startupCheckBox.Checked;
+        startupCheckBox.Enabled = false;
+        try
+        {
+            await Task.Run(() => WindowsStartup.SetEnabled(targetState));
+            if (!IsDisposed && !startupCheckBox.IsDisposed)
+                startupCheckBox.ForeColor = targetState ? DialGauge.TextColor : DialGauge.MutedColor;
+        }
+        catch (Exception ex)
+        {
+            Debug.WriteLine(ex);
+            if (!IsDisposed && !startupCheckBox.IsDisposed)
+            {
+                SetStartupCheckBoxState(!targetState);
+                string message = ex is IOException
+                    ? ex.Message
+                    : "Windows başlangıç ayarı güncellenemedi.";
+                MessageBox.Show(this, message, Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+        }
+        finally
+        {
+            if (!IsDisposed && !startupCheckBox.IsDisposed)
+                startupCheckBox.Enabled = true;
+        }
     }
     protected override void OnResize(EventArgs e)
     {
@@ -464,12 +581,18 @@ internal sealed class MonitorWindow : Form
 
     private async Task InstallDriverAsync()
     {
+        if (!driverLink.Enabled)
+            return;
+
         driverLink.Enabled = false;
-        string directory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
-            "SicaklikGosterge-Setup-" + Guid.NewGuid().ToString("N"));
+        string runtimeRoot = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "MorPulse", "runtime");
+        string directory = Path.Combine(runtimeRoot, "setup-" + Guid.NewGuid().ToString("N"));
         string installer = Path.Combine(directory, "PawnIO_setup.exe");
         try
         {
+            CleanupStaleSetupDirectories(runtimeRoot);
             Directory.CreateDirectory(directory);
             using (var source = typeof(MonitorWindow).Assembly.GetManifestResourceStream("PawnIO_setup.exe")
                 ?? throw new IOException("Kurulum dosyası bulunamadı."))
@@ -483,10 +606,10 @@ internal sealed class MonitorWindow : Form
             }) ?? throw new IOException("Kurulum başlatılamadı.");
             await process.WaitForExitAsync();
             if (!IsDisposed && process.ExitCode is 0 or 3010)
-                MessageBox.Show(this, "Kurulum tamamlandıysa Sıcaklık Gösterge’yi kapatıp yeniden aç.",
+                MessageBox.Show(this, "Kurulum tamamlandıysa MorPulse’u kapatıp yeniden aç.",
                     Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
         }
-        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or IOException or UnauthorizedAccessException or InvalidOperationException)
         {
             if (!IsDisposed)
                 MessageBox.Show(this, ex.Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
@@ -495,15 +618,40 @@ internal sealed class MonitorWindow : Form
         {
             try
             {
-                File.Delete(installer);
-                Directory.Delete(directory);
+                if (Directory.Exists(directory))
+                    Directory.Delete(directory, recursive: true);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
                 Debug.WriteLine(ex);
             }
-            if (!IsDisposed)
+            if (!IsDisposed && !driverLink.IsDisposed)
                 driverLink.Enabled = true;
+        }
+    }
+
+    private static void CleanupStaleSetupDirectories(string runtimeRoot)
+    {
+        if (!Directory.Exists(runtimeRoot))
+            return;
+
+        try
+        {
+            foreach (string stale in Directory.EnumerateDirectories(runtimeRoot, "setup-*"))
+            {
+                try
+                {
+                    Directory.Delete(stale, recursive: true);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    Debug.WriteLine(ex);
+                }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Debug.WriteLine(ex);
         }
     }
 }

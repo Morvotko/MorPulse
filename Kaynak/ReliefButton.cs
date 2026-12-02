@@ -1,6 +1,6 @@
 using System.Drawing.Drawing2D;
 
-namespace SicaklikGosterge;
+namespace MorPulse;
 
 internal sealed class ReliefButton : Button
 {

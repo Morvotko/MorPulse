@@ -1,10 +1,11 @@
 using System.Drawing.Text;
 using System.Globalization;
 
-namespace SicaklikGosterge;
+namespace MorPulse;
 
 internal sealed class OverlayVisual : IDisposable
 {
+    private static readonly CultureInfo Turkish = CultureInfo.GetCultureInfo("tr-TR");
     private const int MetricWidth = 84;
     private const int Height = 52;
     private readonly Font caption = new("Segoe UI Semibold", 10, GraphicsUnit.Pixel);
@@ -22,7 +23,8 @@ internal sealed class OverlayVisual : IDisposable
     }
 
     public void Draw(Graphics graphics, Rectangle bounds, OverlayPreferences preferences,
-        float? cpu, float? gpu, int? fps, ThresholdSettings thresholds)
+        float? cpu, float? gpu, int? fps, ThresholdSettings thresholds,
+        int? low1Percent = null, double? frameTimeMs = null)
     {
         if (preferences.MetricCount == 0 || bounds.IsEmpty)
             return;
@@ -52,6 +54,10 @@ internal sealed class OverlayVisual : IDisposable
                 DrawMetric("GPU", Temperature(gpu), TemperatureColor(gpu, thresholds.Gpu, preferences));
             if (preferences.ShowFps)
                 DrawMetric("FPS", fps?.ToString(CultureInfo.InvariantCulture) ?? Metrics.Missing, foreground);
+            if (preferences.ShowLow1Percent)
+                DrawMetric("1% LOW", low1Percent?.ToString(CultureInfo.InvariantCulture) ?? Metrics.Missing, foreground);
+            if (preferences.ShowFrameTime)
+                DrawMetric("MS", frameTimeMs is double ms && double.IsFinite(ms) ? ms.ToString("0.0", Turkish) : Metrics.Missing, foreground);
 
             void DrawMetric(string label, string value, Color color)
             {

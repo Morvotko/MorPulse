@@ -1,12 +1,12 @@
-namespace SicaklikGosterge;
+namespace MorPulse;
 
 internal static class Program
 {
     [STAThread]
     private static void Main()
     {
-        using var showRequest = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\SicaklikGosterge-PencereAc");
-        using var instance = new Mutex(true, @"Local\SicaklikGosterge", out bool firstInstance);
+        using var showRequest = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\MorPulse-PencereAc");
+        using var instance = new Mutex(true, @"Local\MorPulse", out bool firstInstance);
         if (!firstInstance)
         {
             showRequest.Set();

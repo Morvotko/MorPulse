@@ -3,11 +3,14 @@ using System.Diagnostics;
 using System.Runtime.InteropServices;
 using Microsoft.Win32.SafeHandles;
 
-namespace SicaklikGosterge;
+namespace MorPulse;
 
 internal static class PresentMonCapture
 {
-    private static readonly string SessionName = $"SicaklikGosterge-FPS-{GetSessionId()}";
+    private static readonly string SessionName = $"MorPulse-FPS-{GetSessionId()}";
+    private static readonly TimeSpan StopTimeout = TimeSpan.FromSeconds(2);
+    private static readonly TimeSpan KillWaitTimeout = TimeSpan.FromSeconds(3);
+    private static readonly TimeSpan ErrorReadTimeout = TimeSpan.FromSeconds(2);
 
     private static int GetSessionId()
     {
@@ -18,8 +21,10 @@ internal static class PresentMonCapture
     public static async Task RunAsync(FrameRate frameRate, CancellationToken cancellation)
     {
         const string resource = "PresentMon.exe";
-        string directory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
-            "SicaklikGosterge-FPS-" + Guid.NewGuid().ToString("N"));
+        string runtimeRoot = GetRuntimeRoot();
+        CleanupStaleDirectories(runtimeRoot);
+
+        string directory = Path.Combine(runtimeRoot, "fps-" + Guid.NewGuid().ToString("N"));
         string executable = Path.Combine(directory, resource);
         try
         {
@@ -31,52 +36,85 @@ internal static class PresentMonCapture
 
             cancellation.ThrowIfCancellationRequested();
             using SafeFileHandle job = CreateCaptureJob();
-            using Process capture = Start(executable,
+            using Process capture = Start(executable, redirectOutput: true,
                 ["--output_stdout", "--no_console_stats", "--v2_metrics", "--no_track_gpu", "--no_track_input",
-                 "--exclude_dropped", "--exclude", "SicaklikGosterge.exe", "--stop_existing_session",
+                 "--exclude_dropped", "--exclude", "MorPulse.exe", "--stop_existing_session",
                  ..ForegroundGame.ExcludedExecutables.SelectMany(name => new[] { "--exclude", name })]);
+            using var errorCancellation = new CancellationTokenSource();
+            Task<string>? errors = null;
             try
             {
                 if (!AssignProcessToJobObject(job, capture.Handle))
                     throw new Win32Exception(Marshal.GetLastWin32Error());
 
-                Task<string> errors = capture.StandardError.ReadToEndAsync();
+                errors = capture.StandardError.ReadToEndAsync(errorCancellation.Token);
                 await frameRate.ReadAsync(capture.StandardOutput, cancellation).ConfigureAwait(false);
                 await capture.WaitForExitAsync(cancellation).ConfigureAwait(false);
                 cancellation.ThrowIfCancellationRequested();
 
-                string details = (await errors.ConfigureAwait(false)).Trim();
+                string details = (await ObserveErrorsAsync(errors, errorCancellation, cancelImmediately: false).ConfigureAwait(false)).Trim();
+                errors = null;
                 throw new IOException(details.Length == 0 ? "FPS ölçümü durdu." : details);
             }
             finally
             {
                 await StopAsync(capture, executable).ConfigureAwait(false);
+                if (errors is not null)
+                    await ObserveErrorsAsync(errors, errorCancellation, cancelImmediately: true).ConfigureAwait(false);
             }
         }
         finally
         {
-            try
-            {
-                File.Delete(executable);
-                if (Directory.Exists(directory))
-                    Directory.Delete(directory);
-            }
-            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-            {
-                Debug.WriteLine(exception);
-            }
+            TryDeleteDirectory(directory);
         }
     }
 
-    private static Process Start(string executable, params string[] arguments)
+    private static string GetRuntimeRoot()
+    {
+        string localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        if (string.IsNullOrWhiteSpace(localAppData))
+            localAppData = Path.GetTempPath();
+        return Path.Combine(localAppData, "MorPulse", "runtime");
+    }
+
+    private static void CleanupStaleDirectories(string runtimeRoot)
+    {
+        if (!Directory.Exists(runtimeRoot))
+            return;
+
+        try
+        {
+            foreach (string staleDirectory in Directory.EnumerateDirectories(runtimeRoot, "fps-*"))
+                TryDeleteDirectory(staleDirectory);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            Debug.WriteLine(exception);
+        }
+    }
+
+    private static void TryDeleteDirectory(string directory)
+    {
+        try
+        {
+            if (Directory.Exists(directory))
+                Directory.Delete(directory, recursive: true);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            Debug.WriteLine(exception);
+        }
+    }
+
+    private static Process Start(string executable, bool redirectOutput, params string[] arguments)
     {
         var start = new ProcessStartInfo(executable)
         {
             UseShellExecute = false,
             CreateNoWindow = true,
             WorkingDirectory = Path.GetDirectoryName(executable)!,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true
+            RedirectStandardOutput = redirectOutput,
+            RedirectStandardError = redirectOutput
         };
         start.ArgumentList.Add("--session_name");
         start.ArgumentList.Add(SessionName);
@@ -88,13 +126,13 @@ internal static class PresentMonCapture
 
     private static async Task StopAsync(Process capture, string executable)
     {
-        if (capture.HasExited)
+        if (HasExited(capture))
             return;
 
         try
         {
-            using Process stop = Start(executable, "--terminate_existing_session");
-            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(2));
+            using Process stop = Start(executable, redirectOutput: false, "--terminate_existing_session");
+            using var timeout = new CancellationTokenSource(StopTimeout);
             try
             {
                 await stop.WaitForExitAsync(timeout.Token).ConfigureAwait(false);
@@ -102,8 +140,11 @@ internal static class PresentMonCapture
             }
             finally
             {
-                if (!stop.HasExited)
-                    stop.Kill();
+                if (!HasExited(stop))
+                {
+                    TryKill(stop);
+                    await WaitForExitBoundedAsync(stop, TimeSpan.FromMilliseconds(500)).ConfigureAwait(false);
+                }
             }
         }
         catch (Exception exception) when (exception is Win32Exception or InvalidOperationException or IOException or OperationCanceledException)
@@ -111,11 +152,86 @@ internal static class PresentMonCapture
             Debug.WriteLine(exception);
         }
 
-        if (!capture.HasExited)
+        if (!HasExited(capture))
         {
-            try { capture.Kill(); }
-            catch (InvalidOperationException) when (capture.HasExited) { }
-            await capture.WaitForExitAsync().ConfigureAwait(false);
+            TryKill(capture);
+            await WaitForExitBoundedAsync(capture, KillWaitTimeout).ConfigureAwait(false);
+        }
+    }
+
+    private static bool HasExited(Process process)
+    {
+        try
+        {
+            return process.HasExited;
+        }
+        catch (InvalidOperationException exception)
+        {
+            Debug.WriteLine(exception);
+            return true;
+        }
+        catch (Win32Exception exception)
+        {
+            Debug.WriteLine(exception);
+            return false;
+        }
+    }
+
+    private static void TryKill(Process process)
+    {
+        try
+        {
+            if (!process.HasExited)
+                process.Kill();
+        }
+        catch (Exception exception) when (exception is Win32Exception or InvalidOperationException)
+        {
+            Debug.WriteLine(exception);
+        }
+    }
+
+    private static async Task WaitForExitBoundedAsync(Process process, TimeSpan timeout)
+    {
+        try
+        {
+            using var cancellation = new CancellationTokenSource(timeout);
+            await process.WaitForExitAsync(cancellation.Token).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is Win32Exception or InvalidOperationException or OperationCanceledException)
+        {
+            Debug.WriteLine(exception);
+        }
+    }
+
+    private static async Task<string> ObserveErrorsAsync(
+        Task<string> errors,
+        CancellationTokenSource errorCancellation,
+        bool cancelImmediately)
+    {
+        if (cancelImmediately && !errorCancellation.IsCancellationRequested)
+            errorCancellation.Cancel();
+
+        try
+        {
+            using var timeout = new CancellationTokenSource(ErrorReadTimeout);
+            return await errors.WaitAsync(timeout.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            if (!errorCancellation.IsCancellationRequested)
+                errorCancellation.Cancel();
+
+            _ = errors.ContinueWith(
+                static task => _ = task.Exception,
+                CancellationToken.None,
+                TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously,
+                TaskScheduler.Default);
+            return string.Empty;
+        }
+        catch (Exception exception) when (exception is IOException or ObjectDisposedException or InvalidOperationException)
+        {
+            Debug.WriteLine(exception);
+            return string.Empty;
         }
     }
 

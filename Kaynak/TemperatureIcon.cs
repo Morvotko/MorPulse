@@ -1,17 +1,18 @@
 using System.Globalization;
 using System.Runtime.InteropServices;
 
-namespace SicaklikGosterge;
+namespace MorPulse;
 
 internal sealed class TemperatureIcon : IDisposable
 {
+    private const int MaxTooltipLength = 127;
     private readonly NotifyIcon icon;
     private Icon? image;
     private (string Number, bool Hot)? last;
 
     public TemperatureIcon(ContextMenuStrip menu)
     {
-        icon = new NotifyIcon { ContextMenuStrip = menu, Text = "Sıcaklık Gösterge" };
+        icon = new NotifyIcon { ContextMenuStrip = menu, Text = "MorPulse" };
     }
 
     public bool Visible { set => icon.Visible = value; }
@@ -44,8 +45,10 @@ internal sealed class TemperatureIcon : IDisposable
         }
 
         string cpuLine = $"CPU  {Metrics.Format(cpu, "°C")} · {Metrics.Format(session.Get(Metrics.CpuPower)?.Value, "W")}";
-        string gpuLine = $"RTX  {Metrics.Format(gpu, "°C")} · {Metrics.Format(session.Get(Metrics.GpuPower)?.Value, "W")}";
+        string gpuLine = $"GPU  {Metrics.Format(gpu, "°C")} · {Metrics.Format(session.Get(Metrics.GpuPower)?.Value, "W")}";
         string tooltip = useGpu ? gpuLine + "\n" + cpuLine : cpuLine + "\n" + gpuLine;
+        if (tooltip.Length > MaxTooltipLength)
+            tooltip = string.Concat(tooltip.AsSpan(0, MaxTooltipLength - 1), "…");
         if (icon.Text != tooltip)
             icon.Text = tooltip;
     }

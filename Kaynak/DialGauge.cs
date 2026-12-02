@@ -1,7 +1,7 @@
 using System.Drawing.Drawing2D;
 using System.Globalization;
 
-namespace SicaklikGosterge;
+namespace MorPulse;
 
 internal sealed class DialGauge : Control
 {

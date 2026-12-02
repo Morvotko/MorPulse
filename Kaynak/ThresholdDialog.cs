@@ -1,7 +1,8 @@
-namespace SicaklikGosterge;
+namespace MorPulse;
 
 internal sealed class ThresholdDialog : Form
 {
+    private readonly Font dialogFont = new("Segoe UI", 10);
     private readonly NumericUpDown cpu;
     private readonly NumericUpDown gpu;
     private readonly string path;
@@ -20,7 +21,7 @@ internal sealed class ThresholdDialog : Form
         MaximizeBox = false;
         AutoScaleMode = AutoScaleMode.Dpi;
         ClientSize = new Size(310, 148);
-        Font = new Font("Segoe UI", 10);
+        Font = dialogFont;
 
         var layout = new TableLayoutPanel
         {
@@ -36,7 +37,7 @@ internal sealed class ThresholdDialog : Form
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
 
         cpu = AddField(layout, 0, "CPU uyarı eşiği (°C)", settings.Cpu);
-        gpu = AddField(layout, 1, "RTX uyarı eşiği (°C)", settings.Gpu);
+        gpu = AddField(layout, 1, "GPU uyarı eşiği (°C)", settings.Gpu);
 
         var actions = new FlowLayoutPanel
         {
@@ -87,5 +88,12 @@ internal sealed class ThresholdDialog : Form
 
         Settings = next;
         DialogResult = DialogResult.OK;
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        base.Dispose(disposing);
+        if (disposing)
+            dialogFont.Dispose();
     }
 }

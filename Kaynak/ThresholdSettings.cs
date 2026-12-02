@@ -1,6 +1,6 @@
 using System.Text.Json;
 
-namespace SicaklikGosterge;
+namespace MorPulse;
 
 internal sealed record ThresholdSettings(int Cpu, int Gpu)
 {
@@ -10,7 +10,7 @@ internal sealed record ThresholdSettings(int Cpu, int Gpu)
 
     public static string FilePath => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-        "SicaklikGosterge", "esikler.json");
+        "MorPulse", "esikler.json");
 
     public static ThresholdSettings Load(string path)
     {

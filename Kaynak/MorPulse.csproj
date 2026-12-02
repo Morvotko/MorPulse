@@ -8,8 +8,13 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Resources/Panel.ico</ApplicationIcon>
-    <AssemblyName>SicaklikGosterge</AssemblyName>
-    <Product>Sıcaklık Gösterge</Product>
+    <AssemblyName>MorPulse</AssemblyName>
+    <RootNamespace>MorPulse</RootNamespace>
+    <Version>1.1.0</Version>
+    <AssemblyTitle>MorPulse</AssemblyTitle>
+    <Product>MorPulse</Product>
+    <Company>Morvotko</Company>
+    <Description>Windows 11 x64 donanım sıcaklık paneli ve oyun içi FPS göstergesi</Description>
     <DebugType Condition="'$(Configuration)' == 'Release'">none</DebugType>
     <DebugSymbols Condition="'$(Configuration)' == 'Release'">false</DebugSymbols>
     <PublishSingleFile>true</PublishSingleFile>

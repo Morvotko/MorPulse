@@ -1,18 +1,25 @@
 using System.Runtime.InteropServices;
 
-namespace SicaklikGosterge;
+namespace MorPulse;
 
 internal sealed class GameOverlayWindow : Form
 {
+    private static readonly nint HwndTopMost = new(-1);
+    private const uint SwpNoActivate = 0x0010;
+    private const uint SwpShowWindow = 0x0040;
+
     private readonly OverlayVisual visual = new();
     private float? cpu;
     private float? gpu;
-    private int fps;
+    private int? fps;
+    private int? low1Percent;
+    private double? frameTimeMs;
     private ThresholdSettings thresholds = ThresholdSettings.Default;
     private OverlayPreferences preferences = OverlayPreferences.Default;
 
     public GameOverlayWindow()
     {
+        AutoScaleMode = AutoScaleMode.None;
         Text = "Oyun göstergesi";
         FormBorderStyle = FormBorderStyle.None;
         StartPosition = FormStartPosition.Manual;
@@ -38,7 +45,8 @@ internal sealed class GameOverlayWindow : Form
     }
 
     public void Display(GameTarget target, float? cpuTemperature, float? gpuTemperature,
-        ThresholdSettings settings, int framesPerSecond, OverlayPreferences appearance)
+        ThresholdSettings settings, int? framesPerSecond, OverlayPreferences appearance,
+        int? low1PercentFps = null, double? frameTimeMs = null)
     {
         int margin = target.Scale(12);
         Size size = OverlayVisual.ScaledSize(appearance, target.ScaleFactor,
@@ -51,7 +59,8 @@ internal sealed class GameOverlayWindow : Form
 
         bool appearanceChanged = preferences != appearance;
         preferences = appearance;
-        var bounds = new Rectangle(new Point(target.Area.Left + margin, target.Area.Top + margin), size);
+        Point position = PositionForCorner(target.Area, size, margin, appearance.Corner);
+        var bounds = new Rectangle(position, size);
         if (Bounds != bounds)
             Bounds = bounds;
 
@@ -59,18 +68,45 @@ internal sealed class GameOverlayWindow : Form
             ApplyOpacity();
 
         if (appearanceChanged || thresholds != settings || fps != framesPerSecond ||
+            low1Percent != low1PercentFps || !SameFrameTime(this.frameTimeMs, frameTimeMs) ||
             !SameTemperature(cpu, cpuTemperature, settings.Cpu, appearance) ||
             !SameTemperature(gpu, gpuTemperature, settings.Gpu, appearance))
         {
             cpu = cpuTemperature;
             gpu = gpuTemperature;
             fps = framesPerSecond;
+            low1Percent = low1PercentFps;
+            this.frameTimeMs = frameTimeMs;
             thresholds = settings;
             Invalidate();
         }
 
         if (!Visible)
             Show();
+
+        SetWindowPos(Handle, HwndTopMost, bounds.X, bounds.Y, bounds.Width, bounds.Height,
+            SwpNoActivate | SwpShowWindow);
+    }
+
+    private static Point PositionForCorner(Rectangle area, Size size, int margin, OverlayCorner corner)
+    {
+        (int rawX, int rawY) = corner switch
+        {
+            OverlayCorner.TopRight => (area.Right - margin - size.Width, area.Top + margin),
+            OverlayCorner.BottomLeft => (area.Left + margin, area.Bottom - margin - size.Height),
+            OverlayCorner.BottomRight => (area.Right - margin - size.Width, area.Bottom - margin - size.Height),
+            _ => (area.Left + margin, area.Top + margin)
+        };
+        int maxX = Math.Max(area.Left, area.Right - size.Width);
+        int maxY = Math.Max(area.Top, area.Bottom - size.Height);
+        return new Point(Math.Clamp(rawX, area.Left, maxX), Math.Clamp(rawY, area.Top, maxY));
+    }
+
+    private static bool SameFrameTime(double? previous, double? current)
+    {
+        double? oldRounded = previous is double oldValue && double.IsFinite(oldValue) ? Math.Round(oldValue, 1) : null;
+        double? newRounded = current is double newValue && double.IsFinite(newValue) ? Math.Round(newValue, 1) : null;
+        return oldRounded == newRounded;
     }
 
     private static bool SameTemperature(float? previous, float? current, int threshold, OverlayPreferences appearance) =>
@@ -91,7 +127,7 @@ internal sealed class GameOverlayWindow : Form
     protected override void OnPaint(PaintEventArgs e)
     {
         base.OnPaint(e);
-        visual.Draw(e.Graphics, ClientRectangle, preferences, cpu, gpu, fps, thresholds);
+        visual.Draw(e.Graphics, ClientRectangle, preferences, cpu, gpu, fps, thresholds, low1Percent, frameTimeMs);
     }
 
     protected override void Dispose(bool disposing)
@@ -104,6 +140,10 @@ internal sealed class GameOverlayWindow : Form
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool SetLayeredWindowAttributes(nint window, uint colorKey, byte alpha, uint flags);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool SetWindowPos(nint window, nint insertAfter, int x, int y, int width, int height, uint flags);
 }
 
 internal readonly record struct GameTarget(int ProcessId, Rectangle Area, uint Dpi)
@@ -119,7 +159,9 @@ internal sealed class ForegroundGame
         "explorer", "dwm", "ApplicationFrameHost", "StartMenuExperienceHost", "SearchHost", "ShellExperienceHost",
         "chrome", "msedge", "msedgewebview2", "firefox", "brave", "opera", "vivaldi", "Discord", "Steam",
         "steamwebhelper", "GameBar", "XboxPcApp", "Taskmgr", "Notepad", "WindowsTerminal", "Code",
-        "EpicGamesLauncher", "Battle.net", "RiotClientServices", "UbisoftConnect", "upc", "EADesktop", "GalaxyClient"
+        "EpicGamesLauncher", "Battle.net", "RiotClientServices", "UbisoftConnect", "upc", "EADesktop", "GalaxyClient",
+        "obs64", "obs32", "spotify", "vlc", "blender", "slack", "teams", "ms-teams", "zoom",
+        "notion", "figma", "whatsapp", "telegram"
     };
 
     public static IEnumerable<string> ExcludedExecutables => DesktopProcesses.Select(name => name + ".exe");
@@ -131,7 +173,8 @@ internal sealed class ForegroundGame
     public GameTarget? Current()
     {
         nint window = GetForegroundWindow();
-        if (window == 0 || GetWindowThreadProcessId(window, out int processId) == 0 ||
+        if (window == 0 || !IsWindowVisible(window) || IsIconic(window) ||
+            GetWindowThreadProcessId(window, out int processId) == 0 ||
             processId <= 0 || processId == Environment.ProcessId)
             return null;
 
@@ -173,6 +216,14 @@ internal sealed class ForegroundGame
 
     [DllImport("user32.dll")]
     private static extern nint GetForegroundWindow();
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool IsWindowVisible(nint window);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool IsIconic(nint window);
 
     [DllImport("user32.dll")]
     private static extern uint GetWindowThreadProcessId(nint window, out int processId);

@@ -2,7 +2,7 @@ using System.Diagnostics;
 using Microsoft.Win32;
 using Timer = System.Windows.Forms.Timer;
 
-namespace SicaklikGosterge;
+namespace MorPulse;
 
 internal sealed class MonitorContext : ApplicationContext
 {
@@ -11,15 +11,19 @@ internal sealed class MonitorContext : ApplicationContext
     private readonly Timer timer = new();
     private readonly Timer overlayTimer = new() { Interval = 250 };
     private readonly WindowsFormsSynchronizationContext dispatcher = new();
+    private readonly object dispatchGate = new();
+    private readonly int uiThreadId = Environment.CurrentManagedThreadId;
     private readonly HardwareReader hardware = new();
     private readonly MeasurementSession session = new();
     private readonly string settingsPath = ThresholdSettings.FilePath;
     private readonly ForegroundGame foregroundGame = new();
     private readonly FrameRate frameRate = new();
+    private readonly GlobalHotkey hotkey;
     private ThresholdSettings settings;
     private OverlayPreferences overlayPreferences = OverlayPreferences.Load(OverlayPreferences.FilePath);
     private MonitorWindow? panel;
     private Task<HardwareSnapshot>? sampleTask;
+    private bool overlayEnabled;
     private Task? overlayCapture;
     private Task? overlayStop;
     private CancellationTokenSource? overlayCancellation;
@@ -32,19 +36,57 @@ internal sealed class MonitorContext : ApplicationContext
     private bool readFailed;
     private bool reopenOnNextRead;
     private bool exiting;
+    private bool disposed;
     private int revision;
 
     public MonitorContext()
     {
         settings = ThresholdSettings.Load(settingsPath);
         menu.Items.Add("Ölçümleri aç", null, (_, _) => ShowPanel());
-        menu.Items.Add("Çıkış", null, async (_, _) => await QuitAsync());
+        menu.Items.Add("Çıkış", null, (_, _) => RunSafeAsync(QuitAsync));
         trayIcon = new TemperatureIcon(menu);
         trayIcon.MouseClick += TrayClick;
-        timer.Tick += async (_, _) => await ReadAsync();
+        timer.Tick += (_, _) => RunSafeAsync(ReadAsync);
         overlayTimer.Tick += (_, _) => UpdateOverlay();
+        hotkey = new GlobalHotkey();
+        hotkey.Pressed += () => RunSafeAsync(ToggleOverlayAsync);
         SystemEvents.PowerModeChanged += PowerChanged;
+        SystemEvents.SessionEnding += SessionEnding;
         ShowPanel();
+    }
+
+    private async void RunSafeAsync(Func<Task> operation)
+    {
+        try
+        {
+            await operation();
+        }
+        catch (Exception exception)
+        {
+            Debug.WriteLine(exception);
+        }
+    }
+
+    private void PostToUi(Action action)
+    {
+        lock (dispatchGate)
+        {
+            if (disposed || exiting)
+                return;
+
+            try
+            {
+                dispatcher.Post(_ =>
+                {
+                    if (!disposed && !exiting)
+                        action();
+                }, null);
+            }
+            catch (Exception exception) when (exception is ObjectDisposedException or InvalidOperationException)
+            {
+                Debug.WriteLine(exception);
+            }
+        }
     }
 
     private void TrayClick(object? sender, MouseEventArgs args)
@@ -58,7 +100,7 @@ internal sealed class MonitorContext : ApplicationContext
             ShowPanel();
     }
 
-    public void RequestPanel() => dispatcher.Post(_ => ShowPanel(), null);
+    public void RequestPanel() => PostToUi(ShowPanel);
 
     private void ShowPanel()
     {
@@ -70,7 +112,7 @@ internal sealed class MonitorContext : ApplicationContext
             panel = new MonitorWindow(overlayPreferences);
             panel.ResetRequested += ResetMeasurements;
             panel.SettingsRequested += EditThresholds;
-            panel.OverlayRequested += async () => await ToggleOverlayAsync();
+            panel.OverlayRequested += () => RunSafeAsync(ToggleOverlayAsync);
             panel.OverlayPreferencesRequested += ApplyOverlayPreferences;
             panel.DashboardShown += RenderPanel;
             panel.ReliefRequested += () => reliefStarted = Stopwatch.GetTimestamp();
@@ -117,11 +159,8 @@ internal sealed class MonitorContext : ApplicationContext
 
     private void PowerChanged(object sender, PowerModeChangedEventArgs args)
     {
-        dispatcher.Post(_ =>
+        PostToUi(() =>
         {
-            if (exiting)
-                return;
-
             if (args.Mode == PowerModes.Resume)
             {
                 reopenOnNextRead = true;
@@ -135,26 +174,64 @@ internal sealed class MonitorContext : ApplicationContext
             {
                 ArmTimer();
             }
-        }, null);
+        });
+    }
+
+    private void SessionEnding(object sender, SessionEndingEventArgs args)
+    {
+        if (Environment.CurrentManagedThreadId == uiThreadId)
+        {
+            if (!disposed && !exiting)
+                RunSafeAsync(QuitAsync);
+        }
+        else
+        {
+            PostToUi(() => RunSafeAsync(QuitAsync));
+        }
     }
 
     private async Task ToggleOverlayAsync()
     {
-        if (exiting || overlayStop is not null)
+        if (exiting)
             return;
 
-        if (overlayCapture is not null)
+        try
         {
-            await StopOverlayAsync();
-            return;
+            if (overlayEnabled)
+            {
+                await StopOverlayAsync();
+                return;
+            }
+
+            if (overlayStop is not null)
+                return;
+
+            overlayEnabled = true;
+            if (overlayPreferences.NeedsFpsCapture)
+                StartFpsCapture();
+            panel?.SetOverlayState(enabled: true);
+            overlayTimer.Start();
         }
+        catch (Exception exception)
+        {
+            Debug.WriteLine(exception);
+            overlayEnabled = false;
+            overlayTimer.Stop();
+            overlay?.Hide();
+            if (!exiting)
+                panel?.SetOverlayState(enabled: false, message: "Oyun göstergesi değiştirilemedi.");
+        }
+    }
+
+    private void StartFpsCapture()
+    {
+        if (overlayCapture is not null || overlayStop is not null)
+            return;
 
         overlayCancellation = new CancellationTokenSource();
         frameRate.SelectProcess(0);
         CancellationToken token = overlayCancellation.Token;
         overlayCapture = Task.Run(() => PresentMonCapture.RunAsync(frameRate, token));
-        panel?.SetOverlayState(enabled: true);
-        overlayTimer.Start();
     }
 
     private void ApplyOverlayPreferences(OverlayPreferences next)
@@ -162,9 +239,17 @@ internal sealed class MonitorContext : ApplicationContext
         try
         {
             next.Save(OverlayPreferences.FilePath);
+            bool previousNeedsFps = overlayPreferences.NeedsFpsCapture;
             overlayPreferences = next;
-            if (overlayCapture is not null && overlayStop is null)
+            if (overlayEnabled)
+            {
+                if (next.NeedsFpsCapture && !previousNeedsFps)
+                    StartFpsCapture();
+                else if (!next.NeedsFpsCapture && previousNeedsFps)
+                    RunSafeAsync(StopFpsCaptureAsync);
+
                 UpdateOverlay();
+            }
             panel?.SetOverlayNotice(next.MetricCount == 0 ? "Ayarlar kaydedildi. Ölçüm seçilmedi." : "Ayarlar kaydedildi.");
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
@@ -176,52 +261,111 @@ internal sealed class MonitorContext : ApplicationContext
 
     private void UpdateOverlay()
     {
-        if (overlayCapture?.IsCompleted != false)
+        if (!overlayEnabled)
+            return;
+
+        if (overlayPreferences.NeedsFpsCapture && overlayStop is null && overlayCapture is { IsCompleted: true })
         {
-            _ = StopOverlayAsync();
+            RunSafeAsync(StopOverlayAsync);
             return;
         }
 
         GameTarget? target = overlayPreferences.MetricCount == 0 ? null : foregroundGame.Current();
-        frameRate.SelectProcess(target?.ProcessId ?? 0);
-        if (target is not GameTarget game || frameRate.Current() is not double fps)
+        if (target is not GameTarget game)
         {
-            if (overlay?.Visible == true)
-            {
-                overlay.Hide();
-                ArmTimer();
-            }
+            frameRate.SelectProcess(0);
+            HideOverlay();
             return;
+        }
+
+        int? fps = null;
+        int? low1 = null;
+        double? frameTimeMs = null;
+        if (overlayPreferences.NeedsFpsCapture)
+        {
+            frameRate.SelectProcess(game.ProcessId);
+            if (frameRate.CurrentMetrics() is not FrameMetrics metrics)
+            {
+                HideOverlay();
+                return;
+            }
+
+            fps = overlayPreferences.ShowFps ? (int)Math.Round(Math.Min(metrics.Fps, 9999)) : null;
+            low1 = overlayPreferences.ShowLow1Percent ? (int)Math.Round(Math.Min(metrics.Low1PercentFps, 9999)) : null;
+            frameTimeMs = overlayPreferences.ShowFrameTime ? Math.Min(metrics.FrameTimeMs, 999.9) : null;
         }
 
         overlay ??= new GameOverlayWindow();
         bool wasVisible = overlay.Visible;
         float? cpu = overlayPreferences.ShowCpu ? session.Get(Metrics.CpuTemperature)?.Value : null;
         float? gpu = overlayPreferences.ShowGpu ? session.Get(Metrics.GpuTemperature)?.Value : null;
-        overlay.Display(game, cpu, gpu, settings, overlayPreferences.ShowFps ? (int)Math.Round(Math.Min(fps, 9999)) : 0,
-            overlayPreferences);
+        overlay.Display(game, cpu, gpu, settings, fps, overlayPreferences, low1, frameTimeMs);
         if (!wasVisible)
             ArmTimer(immediate: true);
     }
 
-    private Task StopOverlayAsync()
+    private void HideOverlay()
+    {
+        if (overlay?.Visible == true)
+        {
+            overlay.Hide();
+            ArmTimer();
+        }
+    }
+
+    private Task StopFpsCaptureAsync()
     {
         if (overlayStop is not null)
             return overlayStop;
 
         if (overlayCapture is null || overlayCancellation is null)
+        {
+            frameRate.SelectProcess(0);
             return Task.CompletedTask;
+        }
 
+        return BeginCaptureStop();
+    }
+
+    private Task StopOverlayAsync()
+    {
+        overlayEnabled = false;
         overlayTimer.Stop();
         overlay?.Hide();
-        var cancellation = overlayCancellation;
+
+        if (overlayStop is not null)
+        {
+            if (!exiting)
+                panel?.SetOverlayState(enabled: false, busy: true);
+            return overlayStop;
+        }
+
+        if (overlayCapture is null || overlayCancellation is null)
+        {
+            frameRate.SelectProcess(0);
+            if (!exiting)
+            {
+                panel?.SetOverlayState(enabled: false);
+                ArmTimer();
+            }
+            return Task.CompletedTask;
+        }
+
+        if (!exiting)
+            panel?.SetOverlayState(enabled: false, busy: true);
+        return BeginCaptureStop();
+    }
+
+    private Task BeginCaptureStop()
+    {
+        CancellationTokenSource cancellation = overlayCancellation!;
+        Task capture = overlayCapture!;
         cancellation.Cancel();
-        panel?.SetOverlayState(enabled: false, busy: true);
-        overlayStop = CompleteOverlayStopAsync(overlayCapture, cancellation);
+        overlayStop = CompleteCaptureStopAsync(capture, cancellation);
         return overlayStop;
     }
 
-    private async Task CompleteOverlayStopAsync(Task capture, CancellationTokenSource cancellation)
+    private async Task CompleteCaptureStopAsync(Task capture, CancellationTokenSource cancellation)
     {
         // Even an already completed capture must clear the stop state after it has been assigned.
         await Task.Yield();
@@ -245,8 +389,15 @@ internal sealed class MonitorContext : ApplicationContext
             frameRate.SelectProcess(0);
             if (!exiting)
             {
-                panel?.SetOverlayState(enabled: false, message: message);
-                ArmTimer();
+                if (!overlayEnabled)
+                {
+                    panel?.SetOverlayState(enabled: false, message: message);
+                    ArmTimer();
+                }
+                else if (overlayPreferences.NeedsFpsCapture)
+                {
+                    StartFpsCapture();
+                }
             }
         }
     }
@@ -365,18 +516,55 @@ internal sealed class MonitorContext : ApplicationContext
     {
         if (disposing)
         {
-            exiting = true;
+            lock (dispatchGate)
+            {
+                if (disposed)
+                {
+                    base.Dispose(disposing);
+                    return;
+                }
+
+                disposed = true;
+                exiting = true;
+                dispatcher.Dispose();
+            }
+
             SystemEvents.PowerModeChanged -= PowerChanged;
+            SystemEvents.SessionEnding -= SessionEnding;
+            hotkey.Dispose();
             timer.Dispose();
             overlayTimer.Dispose();
-            overlayCancellation?.Cancel();
+            try
+            {
+                overlayCancellation?.Cancel();
+            }
+            catch (ObjectDisposedException) { }
+
             overlay?.Dispose();
             trayIcon.Dispose();
             menu.Dispose();
             panel?.Dispose();
-            dispatcher.Dispose();
-            if (sampleTask is null || sampleTask.IsCompleted)
+
+            Task<HardwareSnapshot>? pendingSample = sampleTask;
+            if (pendingSample is null || pendingSample.IsCompleted)
+            {
                 hardware.Dispose();
+            }
+            else
+            {
+                try
+                {
+                    if (pendingSample.Wait(TimeSpan.FromSeconds(2)))
+                        hardware.Dispose();
+                    else
+                        _ = pendingSample.ContinueWith(_ => hardware.Dispose(), TaskScheduler.Default);
+                }
+                catch (Exception exception)
+                {
+                    Debug.WriteLine(exception);
+                    hardware.Dispose();
+                }
+            }
         }
 
         base.Dispose(disposing);

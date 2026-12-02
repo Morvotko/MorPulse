@@ -1,6 +1,6 @@
 using System.Runtime.InteropServices;
 
-namespace SicaklikGosterge;
+namespace MorPulse;
 
 internal static class WindowsMemory
 {

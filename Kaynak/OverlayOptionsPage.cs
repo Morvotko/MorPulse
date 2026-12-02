@@ -1,14 +1,18 @@
 using System.Drawing.Imaging;
 
-namespace SicaklikGosterge;
+namespace MorPulse;
 
 internal sealed class OverlayOptionsPage : Panel
 {
     private readonly OverlayVisual visual = new();
+    private readonly ToolTip tips = new();
     private readonly CheckBox cpu = CreateCheckBox("CPU");
     private readonly CheckBox gpu = CreateCheckBox("GPU");
     private readonly CheckBox fps = CreateCheckBox("FPS");
+    private readonly CheckBox low1Percent = CreateCheckBox("1% Low");
+    private readonly CheckBox frameTime = CreateCheckBox("Kare süresi (ms)");
     private readonly CheckBox temperatureWarnings = CreateCheckBox("Sıcaklık uyarı renkleri");
+    private readonly ComboBox corner = CreateCornerPicker();
     private readonly NumericUpDown size = CreateNumber(OverlayPreferences.MinimumSize, OverlayPreferences.MaximumSize);
     private readonly NumericUpDown transparency = CreateNumber(0, 100 - OverlayPreferences.MinimumOpacity);
     private readonly Button toggle;
@@ -41,8 +45,19 @@ internal sealed class OverlayOptionsPage : Panel
             content.RowStyles.Add(new RowStyle(SizeType.AutoSize));
 
         var header = InlineRow();
-        header.Controls.Add(Heading("Gösterge ayarları"), 0, 0);
+        var headerTitle = Stack(Padding.Empty);
+        headerTitle.Controls.Add(Heading("Gösterge ayarları"), 0, 0);
+        headerTitle.Controls.Add(new Label
+        {
+            Text = "Kısayol: Ctrl+Shift+O",
+            AutoSize = true,
+            ForeColor = DialGauge.MutedColor,
+            Margin = Padding.Empty
+        }, 0, 1);
+        header.Controls.Add(headerTitle, 0, 0);
         toggle = MonitorWindow.CreateDashboardButton("Göstergeyi aç", () => ToggleRequested?.Invoke());
+        toggle.Anchor = AnchorStyles.Right;
+        tips.SetToolTip(toggle, "Oyun göstergesini aç/kapat (Ctrl+Shift+O)");
         header.Controls.Add(toggle, 1, 0);
         content.Controls.Add(header, 0, 0);
 
@@ -52,14 +67,22 @@ internal sealed class OverlayOptionsPage : Panel
         columns.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
         columns.RowStyles.Add(new RowStyle(SizeType.AutoSize));
 
-        var metrics = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = Padding.Empty };
-        metrics.Controls.AddRange([cpu, gpu, fps]);
+        var metrics = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Top,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            WrapContents = true,
+            Margin = Padding.Empty
+        };
+        metrics.Controls.AddRange([cpu, gpu, fps, low1Percent, frameTime]);
         var controls = Stack(new Padding(0, 0, 10, 0));
         controls.Controls.Add(Heading("Görünen ölçümler"), 0, 0);
         controls.Controls.Add(metrics, 0, 1);
         controls.Controls.Add(temperatureWarnings, 0, 2);
         controls.Controls.Add(SettingRow("Boyut (%)", size), 0, 3);
         controls.Controls.Add(SettingRow("Saydamlık (%)", transparency), 0, 4);
+        controls.Controls.Add(SettingRow("Konum", corner), 0, 5);
         columns.Controls.Add(controls, 0, 0);
 
         var appearance = Stack(new Padding(10, 0, 0, 0));
@@ -124,8 +147,9 @@ internal sealed class OverlayOptionsPage : Panel
         content.Controls.Add(relief, 0, 3);
         Controls.Add(content);
 
-        foreach (CheckBox checkBox in new[] { cpu, gpu, fps, temperatureWarnings })
+        foreach (CheckBox checkBox in new[] { cpu, gpu, fps, low1Percent, frameTime, temperatureWarnings })
             checkBox.CheckedChanged += (_, _) => preview.Invalidate();
+        corner.SelectedIndexChanged += (_, _) => preview.Invalidate();
         size.ValueChanged += (_, _) => preview.Invalidate();
         transparency.ValueChanged += (_, _) => preview.Invalidate();
         LoadControls(preferences);
@@ -150,7 +174,10 @@ internal sealed class OverlayOptionsPage : Panel
         cpu.Checked = preferences.ShowCpu;
         gpu.Checked = preferences.ShowGpu;
         fps.Checked = preferences.ShowFps;
+        low1Percent.Checked = preferences.ShowLow1Percent;
+        frameTime.Checked = preferences.ShowFrameTime;
         temperatureWarnings.Checked = preferences.TemperatureWarnings;
+        corner.SelectedIndex = (int)preferences.Corner is >= 0 and < 4 ? (int)preferences.Corner : 0;
         size.Value = preferences.SizePercent;
         transparency.Value = 100 - preferences.OpacityPercent;
         foregroundRgb = preferences.TextRgb;
@@ -164,7 +191,10 @@ internal sealed class OverlayOptionsPage : Panel
         ShowCpu = cpu.Checked,
         ShowGpu = gpu.Checked,
         ShowFps = fps.Checked,
+        ShowLow1Percent = low1Percent.Checked,
+        ShowFrameTime = frameTime.Checked,
         TemperatureWarnings = temperatureWarnings.Checked,
+        Corner = corner.SelectedIndex is >= 0 and < 4 ? (OverlayCorner)corner.SelectedIndex : OverlayCorner.TopLeft,
         SizePercent = (int)size.Value,
         OpacityPercent = 100 - (int)transparency.Value,
         TextRgb = foregroundRgb,
@@ -223,9 +253,17 @@ internal sealed class OverlayOptionsPage : Panel
 
         using var image = new Bitmap(imageSize.Width, imageSize.Height);
         using (Graphics graphics = Graphics.FromImage(image))
-            visual.Draw(graphics, new Rectangle(Point.Empty, imageSize), current, 69, 83, 120, ThresholdSettings.Default);
+            visual.Draw(graphics, new Rectangle(Point.Empty, imageSize), current, 69, 83, 120, ThresholdSettings.Default, 94, 8.3);
 
-        var target = new Rectangle((preview.Width - image.Width) / 2, (preview.Height - image.Height) / 2, image.Width, image.Height);
+        const int padX = 7;
+        const int padY = 6;
+        int x = current.Corner is OverlayCorner.TopRight or OverlayCorner.BottomRight
+            ? Math.Max(padX, preview.ClientSize.Width - padX - image.Width)
+            : padX;
+        int y = current.Corner is OverlayCorner.BottomLeft or OverlayCorner.BottomRight
+            ? Math.Max(padY, preview.ClientSize.Height - padY - image.Height)
+            : padY;
+        var target = new Rectangle(x, y, image.Width, image.Height);
         using var blend = new ImageAttributes();
         blend.SetColorMatrix(new ColorMatrix { Matrix33 = current.OpacityPercent / 100f });
         args.Graphics.DrawImage(image, target, 0, 0, image.Width, image.Height, GraphicsUnit.Pixel, blend);
@@ -263,6 +301,21 @@ internal sealed class OverlayOptionsPage : Panel
 
     private static CheckBox CreateCheckBox(string name) => new() { Text = name, AutoSize = true, Margin = new Padding(0, 3, 9, 2) };
 
+    private static ComboBox CreateCornerPicker()
+    {
+        var picker = new ComboBox
+        {
+            DropDownStyle = ComboBoxStyle.DropDownList,
+            FlatStyle = FlatStyle.Flat,
+            Width = 104,
+            BackColor = DialGauge.PanelColor,
+            ForeColor = DialGauge.TextColor
+        };
+        picker.Items.AddRange(["Sol üst", "Sağ üst", "Sol alt", "Sağ alt"]);
+        picker.SelectedIndex = 0;
+        return picker;
+    }
+
     private static NumericUpDown CreateNumber(int minimum, int maximum) => new()
     {
         Minimum = minimum, Maximum = maximum, Increment = 5, Width = 76,
@@ -272,7 +325,10 @@ internal sealed class OverlayOptionsPage : Panel
     protected override void Dispose(bool disposing)
     {
         if (disposing)
+        {
             visual.Dispose();
+            tips.Dispose();
+        }
         base.Dispose(disposing);
     }
 }
