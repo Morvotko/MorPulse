@@ -10,7 +10,7 @@ Windows 11 x64 için Türkçe/İngilizce donanım telemetri kokpiti, benchmark o
 
 **[Windows x64 kurulumunu indir](https://github.com/Morvotko/MorPulse/releases/latest/download/MorPulse-Kurulum-x64.exe)** · [Sürüm notları](https://github.com/Morvotko/MorPulse/releases/latest) · [Değişiklik günlüğü](CHANGELOG.md)
 
-![Donanım panelinde işlemci ve ekran kartı sıcaklık göstergeleri. Örnek ölçüm verileri.](docs/donanim-paneli.png)
+![MorPulse v2.0 donanım telemetri kokpiti. Örnek ölçüm verileri.](docs/donanim-paneli.png)
 
 ## Kurulum
 
