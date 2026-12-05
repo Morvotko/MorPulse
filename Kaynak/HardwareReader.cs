@@ -56,6 +56,7 @@ internal sealed class HardwareReader : IDisposable
         }
 
         AddMemory(samples);
+        AddBattery(samples, devices);
 
         foreach ((IHardware hardware, bool available, ISensor[] sensors) in devices)
         {
@@ -87,7 +88,8 @@ internal sealed class HardwareReader : IDisposable
             IsCpuEnabled = true,
             IsGpuEnabled = true,
             IsStorageEnabled = true,
-            IsMotherboardEnabled = true
+            IsMotherboardEnabled = true,
+            IsBatteryEnabled = true
         };
 
         try
@@ -199,8 +201,10 @@ internal sealed class HardwareReader : IDisposable
                 "Core Average", "Core Max", "CCD1 (Tdie)", "CCD2 (Tdie)"));
         Add(samples, Metrics.CpuPower, componentKey, name, "Paket gücü", "W", available && !driverMissing,
             Find(sensors, SensorType.Power, "Package", "CPU Package", "CPU Package Power"));
-        Add(samples, "cpu-load", componentKey, name, "Kullanım", "%", available,
+        Add(samples, Metrics.CpuLoad, componentKey, name, "Kullanım", "%", available,
             Find(sensors, SensorType.Load, "CPU Total", "Total CPU"));
+        float? avgClock = available ? AverageCpuClock(sensors) : null;
+        samples.Add(new Sample(Metrics.CpuClock, componentKey, name, "Saat hızı", "MHz", avgClock));
     }
 
     private static void AddGraphics(List<Sample> samples, string key, DeviceReading device)
@@ -210,14 +214,47 @@ internal sealed class HardwareReader : IDisposable
         bool available = device.Available;
         Add(samples, $"{key}-temperature", key, name, "Sıcaklık", "°C", available,
             Find(sensors, SensorType.Temperature, "GPU Core", "GPU Temperature", "GPU Package", "GPU Hot Spot"));
+        Add(samples, $"{key}-hotspot", key, name, "Hot Spot", "°C", available,
+            Find(sensors, SensorType.Temperature, "GPU Hot Spot"));
         Add(samples, $"{key}-power", key, name, "Paket gücü", "W", available,
             Find(sensors, SensorType.Power, "GPU Package", "GPU Total Board Power", "GPU Power", "GPU PPT"));
         Add(samples, $"{key}-load", key, name, "Kullanım", "%", available,
             Find(sensors, SensorType.Load, "GPU Core", "GPU Total", "GPU Usage", "D3D 3D"));
+        Add(samples, $"{key}-clock", key, name, "Saat hızı", "MHz", available,
+            Find(sensors, SensorType.Clock, "GPU Core"));
+        Add(samples, $"{key}-memory-clock", key, name, "Bellek saati", "MHz", available,
+            Find(sensors, SensorType.Clock, "GPU Memory"));
+
+        ISensor? vramUsedSensor = Find(sensors, SensorType.SmallData, "GPU Memory Used");
+        ISensor? vramTotalSensor = Find(sensors, SensorType.SmallData, "GPU Memory Total");
+        float? vramUsed = ReadSensorValue(available, vramUsedSensor) is float usedMiB ? usedMiB / 1024f : null;
+        float? vramTotal = ReadSensorValue(available, vramTotalSensor) is float totalMiB && totalMiB > 0f
+            ? totalMiB / 1024f : null;
+        samples.Add(new Sample($"{key}-vram-used", key, name, "VRAM", "GiB", vramUsed,
+            vramUsedSensor?.Identifier.ToString(), Capacity: vramTotal));
+        samples.Add(new Sample($"{key}-vram-total", key, name, "Toplam VRAM", "GiB", vramTotal,
+            vramTotalSensor?.Identifier.ToString()));
+
+        Add(samples, $"{key}-fan", key, name, "Fan", "%", available,
+            Find(sensors, SensorType.Control, "GPU Fan", "GPU Fan 1"));
     }
 
     private static void AddMemory(List<Sample> samples)
     {
+        RamBreakdown breakdown = WindowsMemory.GetBreakdown();
+        if (breakdown.TotalGiB > 0)
+        {
+            float totalGiB = (float)breakdown.TotalGiB;
+            samples.Add(new Sample(Metrics.RamLoad, "ram", "RAM", "Kullanım", "%", (float)breakdown.LoadPercent));
+            samples.Add(new Sample(Metrics.RamUsed, "ram", "RAM", "Kullanılan bellek", "GiB",
+                (float)breakdown.UsedGiB, Capacity: totalGiB));
+            samples.Add(new Sample(Metrics.RamStandby, "ram", "RAM", "Önbellek (Standby)", "GiB",
+                (float)breakdown.StandbyGiB));
+            samples.Add(new Sample(Metrics.RamFree, "ram", "RAM", "Boş bellek", "GiB",
+                (float)breakdown.FreeGiB));
+            return;
+        }
+
         // The Windows memory counters avoid probing RAM modules over the SMBus.
         var status = new MemoryStatus { Length = (uint)Marshal.SizeOf<MemoryStatus>() };
         bool available = GlobalMemoryStatusEx(ref status);
@@ -227,6 +264,57 @@ internal sealed class HardwareReader : IDisposable
         float? total = available && status.TotalPhysical > 0 ? status.TotalPhysical / 1073741824f : null;
         samples.Add(new Sample(Metrics.RamLoad, "ram", "RAM", "Kullanım", "%", load));
         samples.Add(new Sample(Metrics.RamUsed, "ram", "RAM", "Kullanılan bellek", "GiB", used, Capacity: total));
+    }
+
+    private static void AddBattery(List<Sample> samples, List<DeviceReading> devices)
+    {
+        DeviceReading? battery = FindDevice(devices, device => device.Hardware.HardwareType == HardwareType.Battery);
+        if (battery is not DeviceReading batteryDevice)
+            return;
+
+        string name = DisplayName(batteryDevice.Hardware, "Pil");
+        const string componentKey = "battery";
+        ISensor[] sensors = batteryDevice.Sensors;
+        bool available = batteryDevice.Available;
+
+        Add(samples, Metrics.BatteryCharge, componentKey, name, "Şarj seviyesi", "%", available,
+            Find(sensors, SensorType.Level, "Charge Level"));
+
+        ISensor? chargeRate = Find(sensors, SensorType.Power, "Charge Rate");
+        ISensor? dischargeRate = Find(sensors, SensorType.Power, "Discharge Rate");
+        float? chargePower = ReadSensorValue(available, chargeRate);
+        float? dischargePower = ReadSensorValue(available, dischargeRate);
+        float? netPower = (chargePower, dischargePower) switch
+        {
+            (float c, _) when c > 0f => c,
+            (_, float d) when d > 0f => -d,
+            (float c, _) => c,
+            (_, float d) => -d,
+            _ => null
+        };
+        samples.Add(new Sample(Metrics.BatteryPower, componentKey, name, "Pil gücü", "W", netPower,
+            (chargeRate ?? dischargeRate)?.Identifier.ToString()));
+
+        Add(samples, Metrics.BatteryWear, componentKey, name, "Pil aşınması", "%", available,
+            Find(sensors, SensorType.Level, "Degradation Level"));
+    }
+
+    private static float? AverageCpuClock(ISensor[] sensors)
+    {
+        double sum = 0;
+        int count = 0;
+        foreach (ISensor sensor in sensors)
+        {
+            if (sensor.SensorType == SensorType.Clock &&
+                !string.Equals(sensor.Name, "Bus Speed", StringComparison.OrdinalIgnoreCase) &&
+                sensor.Value is float value && float.IsFinite(value) && value > 0f)
+            {
+                sum += value;
+                count++;
+            }
+        }
+
+        return count > 0 ? (float)(sum / count) : null;
     }
 
     private static ISensor? Find(ISensor[] sensors, SensorType type, params string[] names)
@@ -245,12 +333,15 @@ internal sealed class HardwareReader : IDisposable
     private static bool RequiresFreshSample(IHardware hardware) =>
         IsGpu(hardware.HardwareType);
 
+    private static float? ReadSensorValue(bool available, ISensor? sensor) =>
+        available && sensor is not null &&
+        (!RequiresFreshSample(sensor.Hardware) || sensor.Min.HasValue) ? sensor.Value : null;
+
     private static void Add(List<Sample> samples, string key, string componentKey, string component, string label, string unit,
         bool available, ISensor? sensor)
     {
-        float? reading = available && sensor is not null &&
-            (!RequiresFreshSample(sensor.Hardware) || sensor.Min.HasValue) ? sensor.Value : null;
-        samples.Add(new Sample(key, componentKey, component, label, unit, reading, sensor?.Identifier.ToString()));
+        samples.Add(new Sample(key, componentKey, component, label, unit, ReadSensorValue(available, sensor),
+            sensor?.Identifier.ToString()));
     }
 
     public void Dispose()

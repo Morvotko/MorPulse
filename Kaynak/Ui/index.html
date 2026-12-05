@@ -1,0 +1,669 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MorPulse v2.0</title>
+  <link rel="stylesheet" href="https://morpulse.local/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Left Navigation (210px fixed) -->
+    <aside class="sidebar">
+      <div class="brand">
+        <svg class="brand-logo" viewBox="0 0 32 32" width="28" height="28" fill="none" aria-hidden="true">
+          <circle cx="16" cy="16" r="13" stroke="rgba(255,255,255,0.14)" stroke-width="1.5" />
+          <path d="M6.8 24.2 A13 13 0 1 1 25.2 24.2" stroke="#9D7CF4" stroke-width="2" stroke-linecap="round" />
+          <path d="M7 16.5 H11.5 L13.8 11 L17.2 21.5 L19.8 14.5 L21.5 16.5 H25" stroke="#B69CFF" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+        </svg>
+        <div class="brand-text">
+          <span class="brand-name">MorPulse</span>
+          <span class="brand-version">v2.0</span>
+        </div>
+      </div>
+
+      <nav class="nav-list" aria-label="Primary">
+        <button type="button" class="nav-item active" data-tab="cockpit">
+          <svg class="icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 14l4-4" />
+            <path d="M3.34 19a10 10 0 1 1 17.32 0" />
+            <circle cx="12" cy="14" r="1.5" />
+          </svg>
+          <span data-i18n="nav.cockpit">Kokpit</span>
+        </button>
+
+        <button type="button" class="nav-item" data-tab="overlay">
+          <svg class="icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="3" y="4" width="18" height="16" rx="2" />
+            <path d="M7 9h4M7 13h2M14 9h3v4h-3z" />
+          </svg>
+          <span data-i18n="nav.overlay">Oyun HUD'ı</span>
+        </button>
+
+        <button type="button" class="nav-item" data-tab="sessions">
+          <svg class="icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M3 12h4l3-7 4 14 3-7h4" />
+          </svg>
+          <span data-i18n="nav.sessions">Oturumlar</span>
+        </button>
+
+        <button type="button" class="nav-item" data-tab="system">
+          <svg class="icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="4" y="4" width="16" height="16" rx="2" />
+            <rect x="9" y="9" width="6" height="6" />
+            <path d="M9 1v3M15 1v3M9 20v3M15 20v3M20 9h3M20 14h3M1 9h3M1 14h3" />
+          </svg>
+          <span data-i18n="nav.system">Sistem &amp; Güç</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <label class="switch-row" for="chk-startup">
+          <span class="switch-label" data-i18n="sidebar.startup">Windows ile başlat</span>
+          <span class="switch">
+            <input type="checkbox" id="chk-startup" />
+            <span class="switch-track"></span>
+          </span>
+        </label>
+
+        <button type="button" id="btn-lang" class="btn btn-ghost btn-sm btn-full">
+          <svg class="icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="9" />
+            <path d="M3 12h18M12 3a13 13 0 0 1 0 18M12 3a13 13 0 0 0 0 18" />
+          </svg>
+          <span data-i18n="sidebar.lang">TR | EN</span>
+        </button>
+
+        <button type="button" id="btn-driver" class="btn btn-warn btn-sm btn-full hidden">
+          <svg class="icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 3v12m0 0l-4-4m4 4l4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" />
+          </svg>
+          <span data-i18n="sidebar.installDriver">CPU sürücüsünü kur</span>
+        </button>
+      </div>
+    </aside>
+
+    <!-- Main Content -->
+    <main class="main-content">
+      <!-- 1. COCKPIT VIEW -->
+      <section id="view-cockpit" class="view active">
+        <header class="view-header">
+          <div class="view-title-group">
+            <h1 class="view-title" data-i18n="cockpit.title">Kokpit</h1>
+            <span id="cockpit-status" class="status-pill" data-i18n="cockpit.statusLive">Canlı</span>
+          </div>
+          <div class="view-actions">
+            <button type="button" id="btn-reset-minmax" class="btn btn-secondary btn-sm">
+              <svg class="icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+                <path d="M3 3v5h5" />
+              </svg>
+              <span data-i18n="cockpit.resetMinMax">Min/Maks sıfırla</span>
+            </button>
+          </div>
+        </header>
+
+        <!-- Primary Gauges -->
+        <div class="grid-2">
+          <!-- CPU Card -->
+          <article id="card-cpu" class="card gauge-card">
+            <div class="gauge-card-top">
+              <div class="device-meta">
+                <span class="device-tag" data-i18n="cockpit.cpuTag">İŞLEMCİ</span>
+                <h2 id="cpu-name" class="device-name">--</h2>
+              </div>
+              <span id="cpu-minmax" class="minmax-badge tabular">-- / -- °C</span>
+            </div>
+
+            <div class="gauge-body">
+              <div id="gauge-cpu" class="gauge-slot">
+                <svg class="dial-svg" viewBox="0 0 180 120" width="180" height="120" aria-hidden="true">
+                  <path class="dial-track" d="M 24 102 A 66 66 0 1 1 156 102" fill="none" stroke-width="10" stroke-linecap="round" />
+                  <path class="dial-fill" d="M 24 102 A 66 66 0 1 1 156 102" fill="none" stroke-width="10" stroke-linecap="round" />
+                  <text class="dial-value tabular" x="90" y="78" text-anchor="middle">--°</text>
+                  <text class="dial-sub" x="90" y="98" text-anchor="middle" data-i18n="cockpit.package">Paket</text>
+                </svg>
+              </div>
+
+              <dl class="metric-list">
+                <div class="metric-row">
+                  <dt data-i18n="cockpit.clock">Saat</dt>
+                  <dd id="cpu-clock" class="tabular">-- MHz</dd>
+                </div>
+                <div class="metric-row">
+                  <dt data-i18n="cockpit.power">Paket Gücü</dt>
+                  <dd id="cpu-power" class="tabular">-- W</dd>
+                </div>
+                <div class="metric-row">
+                  <dt data-i18n="cockpit.usage">Kullanım</dt>
+                  <dd id="cpu-usage" class="tabular">-- %</dd>
+                </div>
+              </dl>
+            </div>
+          </article>
+
+          <!-- GPU Card -->
+          <article id="card-gpu" class="card gauge-card">
+            <div class="gauge-card-top">
+              <div class="device-meta">
+                <span class="device-tag" data-i18n="cockpit.gpuTag">EKRAN KARTI</span>
+                <h2 id="gpu-name" class="device-name">--</h2>
+              </div>
+              <span id="gpu-minmax" class="minmax-badge tabular">-- / -- °C</span>
+            </div>
+
+            <div class="gauge-body">
+              <div id="gauge-gpu" class="gauge-slot">
+                <svg class="dial-svg" viewBox="0 0 180 120" width="180" height="120" aria-hidden="true">
+                  <path class="dial-track" d="M 24 102 A 66 66 0 1 1 156 102" fill="none" stroke-width="10" stroke-linecap="round" />
+                  <path class="dial-fill" d="M 24 102 A 66 66 0 1 1 156 102" fill="none" stroke-width="10" stroke-linecap="round" />
+                  <text class="dial-value tabular" x="90" y="78" text-anchor="middle">--°</text>
+                  <text class="dial-sub" x="90" y="98" text-anchor="middle" data-i18n="cockpit.core">Çekirdek</text>
+                </svg>
+              </div>
+
+              <dl class="metric-list">
+                <div class="metric-row">
+                  <dt data-i18n="cockpit.clock">Saat</dt>
+                  <dd id="gpu-clock" class="tabular">-- MHz</dd>
+                </div>
+                <div class="metric-row">
+                  <dt data-i18n="cockpit.power">Paket Gücü</dt>
+                  <dd id="gpu-power" class="tabular">-- W</dd>
+                </div>
+                <div class="metric-row">
+                  <dt data-i18n="cockpit.usage">Kullanım</dt>
+                  <dd id="gpu-usage" class="tabular">-- %</dd>
+                </div>
+                <div class="metric-row">
+                  <dt data-i18n="cockpit.hotspot">Hot Spot / VRAM</dt>
+                  <dd id="gpu-hotspot-vram" class="tabular">--° / --</dd>
+                </div>
+                <div class="metric-row">
+                  <dt data-i18n="cockpit.fan">Fan</dt>
+                  <dd id="gpu-fan" class="tabular">-- %</dd>
+                </div>
+              </dl>
+            </div>
+          </article>
+        </div>
+
+        <!-- Live Telemetry Chart -->
+        <article class="card chart-card">
+          <div class="card-header">
+            <div class="card-title-group">
+              <h3 class="card-title" data-i18n="cockpit.telemetryChart">Canlı Sıcaklık Telemetrisi</h3>
+              <div class="chart-legend">
+                <span class="legend-item"><span class="legend-dot dot-cpu"></span><span data-i18n="cockpit.cpuShort">CPU</span></span>
+                <span class="legend-item"><span class="legend-dot dot-gpu"></span><span data-i18n="cockpit.gpuShort">GPU</span></span>
+              </div>
+            </div>
+            <div class="segmented" role="group" aria-label="Time range">
+              <button type="button" class="seg-btn active" data-range="60" data-i18n="cockpit.range60s">60sn</button>
+              <button type="button" class="seg-btn" data-range="300" data-i18n="cockpit.range5m">5dk</button>
+            </div>
+          </div>
+          <div class="chart-wrap">
+            <canvas id="telemetry-chart"></canvas>
+            <div id="chart-tooltip" class="chart-tooltip hidden"></div>
+          </div>
+        </article>
+
+        <!-- 3-Layer RAM Card -->
+        <article class="card ram-card">
+          <div class="card-header">
+            <div class="card-title-group">
+              <h3 class="card-title" data-i18n="cockpit.ramTitle">Bellek Katmanları</h3>
+              <span id="ram-summary" class="muted-meta tabular">-- / -- GiB</span>
+            </div>
+            <button type="button" id="btn-quick-relief" class="btn btn-secondary btn-sm">
+              <svg class="icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M13 2L4 14h7l-1 8 9-12h-7l1-8z" />
+              </svg>
+              <span data-i18n="cockpit.quickRelief">Rahatlat</span>
+            </button>
+          </div>
+
+          <div class="ram-bar" role="img" aria-label="Memory breakdown">
+            <div id="ram-bar-active" class="ram-seg ram-seg-active" style="width: 0%"></div>
+            <div id="ram-bar-standby" class="ram-seg ram-seg-standby" style="width: 0%"></div>
+            <div id="ram-bar-free" class="ram-seg ram-seg-free" style="width: 100%"></div>
+          </div>
+
+          <div class="ram-legend">
+            <div class="ram-legend-item">
+              <span class="legend-dot dot-ram-active"></span>
+              <span data-i18n="cockpit.ramActive">Aktif</span>
+              <strong id="ram-val-active" class="tabular">-- GiB</strong>
+            </div>
+            <div class="ram-legend-item">
+              <span class="legend-dot dot-ram-standby"></span>
+              <span data-i18n="cockpit.ramStandby">Bekleme (Standby)</span>
+              <strong id="ram-val-standby" class="tabular">-- GiB</strong>
+            </div>
+            <div class="ram-legend-item">
+              <span class="legend-dot dot-ram-free"></span>
+              <span data-i18n="cockpit.ramFree">Boş</span>
+              <strong id="ram-val-free" class="tabular">-- GiB</strong>
+            </div>
+          </div>
+        </article>
+
+        <!-- Extra Hardware Grid (populated dynamically) -->
+        <div id="extra-devices" class="extra-grid"></div>
+      </section>
+
+      <!-- 2. OVERLAY (GAME HUD) VIEW -->
+      <section id="view-overlay" class="view">
+        <header class="view-header">
+          <div class="view-title-group">
+            <h1 class="view-title" data-i18n="overlay.title">Oyun HUD'ı</h1>
+            <span id="overlay-hotkey-badge" class="hotkey-badge tabular">Ctrl+Shift+O</span>
+          </div>
+          <div class="view-actions">
+            <button type="button" id="btn-toggle-overlay" class="btn btn-secondary btn-sm">
+              <svg class="icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z" />
+                <circle cx="12" cy="12" r="3" />
+              </svg>
+              <span data-i18n="overlay.toggle">Göstergeyi Aç / Kapat</span>
+            </button>
+          </div>
+        </header>
+
+        <!-- Live Game Scene Preview -->
+        <article class="card preview-card">
+          <div class="card-header">
+            <h3 class="card-title" data-i18n="overlay.previewTitle">Canlı Sahne Önizlemesi</h3>
+            <span class="muted-meta" data-i18n="overlay.autoSaveHint">Değişiklikler anında kaydedilir</span>
+          </div>
+          <div id="overlay-preview-stage" class="preview-stage">
+            <div class="preview-reticle" aria-hidden="true"></div>
+            <div id="overlay-preview-box" class="preview-hud-box"></div>
+          </div>
+        </article>
+
+        <!-- Overlay Controls -->
+        <div class="grid-2">
+          <article class="card">
+            <div class="card-header">
+              <h3 class="card-title" data-i18n="overlay.metricsTitle">Görünür Metrikler</h3>
+            </div>
+
+            <div class="form-group">
+              <label class="form-label" for="ov-layout" data-i18n="overlay.layout">Düzen</label>
+              <select id="ov-layout" class="input">
+                <option value="horizontal" data-i18n="overlay.layoutHorizontal">Yatay</option>
+                <option value="vertical" data-i18n="overlay.layoutVertical">Dikey</option>
+                <option value="minimal" data-i18n="overlay.layoutMinimal">Minimal</option>
+              </select>
+            </div>
+
+            <div class="chip-grid" id="ov-metrics-group">
+              <button type="button" class="metric-chip" data-metric="cpuTemp" data-i18n="overlay.mCpuTemp">CPU °C</button>
+              <button type="button" class="metric-chip" data-metric="cpuLoad" data-i18n="overlay.mCpuLoad">CPU %</button>
+              <button type="button" class="metric-chip" data-metric="gpuTemp" data-i18n="overlay.mGpuTemp">GPU °C</button>
+              <button type="button" class="metric-chip" data-metric="gpuLoad" data-i18n="overlay.mGpuLoad">GPU %</button>
+              <button type="button" class="metric-chip" data-metric="vram" data-i18n="overlay.mVram">VRAM</button>
+              <button type="button" class="metric-chip" data-metric="fps" data-i18n="overlay.mFps">FPS</button>
+              <button type="button" class="metric-chip" data-metric="fps1Low" data-i18n="overlay.m1Low">1% Low</button>
+              <button type="button" class="metric-chip" data-metric="fps01Low" data-i18n="overlay.m01Low">0.1% Low</button>
+              <button type="button" class="metric-chip" data-metric="frametimeMs" data-i18n="overlay.mMs">MS</button>
+              <button type="button" class="metric-chip" data-metric="frametimeGraph" data-i18n="overlay.mGraph">Frametime Grafiği</button>
+              <button type="button" class="metric-chip" data-metric="power" data-i18n="overlay.mPower">Güç (W)</button>
+            </div>
+
+            <div class="divider"></div>
+
+            <label class="switch-row" for="ov-temp-warn">
+              <span class="switch-label" data-i18n="overlay.tempWarn">Sıcaklık uyarı renkleri</span>
+              <span class="switch">
+                <input type="checkbox" id="ov-temp-warn" />
+                <span class="switch-track"></span>
+              </span>
+            </label>
+          </article>
+
+          <article class="card">
+            <div class="card-header">
+              <h3 class="card-title" data-i18n="overlay.appearanceTitle">Konum, Stil &amp; Kısayollar</h3>
+              <button type="button" id="btn-ov-defaults" class="btn btn-ghost btn-sm" data-i18n="overlay.defaults">Varsayılanlar</button>
+            </div>
+
+            <div class="form-grid">
+              <div class="form-group">
+                <label class="form-label" for="ov-corner" data-i18n="overlay.corner">Konum</label>
+                <select id="ov-corner" class="input">
+                  <option value="topLeft" data-i18n="overlay.cornerTL">Sol Üst</option>
+                  <option value="topRight" data-i18n="overlay.cornerTR">Sağ Üst</option>
+                  <option value="bottomLeft" data-i18n="overlay.cornerBL">Sol Alt</option>
+                  <option value="bottomRight" data-i18n="overlay.cornerBR">Sağ Alt</option>
+                </select>
+              </div>
+
+              <div class="form-group">
+                <label class="form-label" for="ov-size" data-i18n="overlay.size">Boyut</label>
+                <input type="range" id="ov-size" class="range-input" min="60" max="170" step="5" />
+              </div>
+
+              <div class="form-group">
+                <label class="form-label" for="ov-offset-x" data-i18n="overlay.offsetX">X Ofset (px)</label>
+                <input type="number" id="ov-offset-x" class="input tabular" min="-300" max="300" step="2" />
+              </div>
+
+              <div class="form-group">
+                <label class="form-label" for="ov-offset-y" data-i18n="overlay.offsetY">Y Ofset (px)</label>
+                <input type="number" id="ov-offset-y" class="input tabular" min="-300" max="300" step="2" />
+              </div>
+
+              <div class="form-group">
+                <label class="form-label" for="ov-opacity" data-i18n="overlay.opacity">Saydamlık</label>
+                <input type="range" id="ov-opacity" class="range-input" min="25" max="100" step="5" />
+              </div>
+
+              <div class="form-group color-pair">
+                <div>
+                  <label class="form-label" for="ov-text-color" data-i18n="overlay.textColor">Yazı Rengi</label>
+                  <input type="color" id="ov-text-color" class="color-input" />
+                </div>
+                <div>
+                  <label class="form-label" for="ov-bg-color" data-i18n="overlay.bgColor">Arka Plan</label>
+                  <input type="color" id="ov-bg-color" class="color-input" />
+                </div>
+              </div>
+
+              <div class="form-group">
+                <label class="form-label" for="ov-hotkey" data-i18n="overlay.hotkey">HUD Kısayolu</label>
+                <input type="text" id="ov-hotkey" class="input hotkey-input tabular" readonly />
+              </div>
+
+              <div class="form-group">
+                <label class="form-label" for="rec-hotkey" data-i18n="overlay.recHotkey">Kayıt Kısayolu</label>
+                <input type="text" id="rec-hotkey" class="input hotkey-input tabular" readonly />
+              </div>
+            </div>
+          </article>
+        </div>
+      </section>
+
+      <!-- 3. SESSIONS VIEW -->
+      <section id="view-sessions" class="view">
+        <header class="view-header">
+          <div class="view-title-group">
+            <h1 class="view-title" data-i18n="sessions.title">Oturumlar</h1>
+            <div class="rec-status">
+              <span id="rec-status-text" class="status-pill" data-i18n="sessions.idle">Hazır</span>
+              <span id="rec-timer" class="rec-timer tabular">00:00</span>
+            </div>
+          </div>
+          <div class="view-actions">
+            <label class="switch-inline" for="chk-auto-record">
+              <span class="switch-label" data-i18n="sessions.autoRecord">Oyun açılınca otomatik kaydet</span>
+              <span class="switch">
+                <input type="checkbox" id="chk-auto-record" />
+                <span class="switch-track"></span>
+              </span>
+            </label>
+            <button type="button" id="btn-toggle-record" class="btn btn-secondary btn-sm">
+              <svg class="icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="7" />
+              </svg>
+              <span data-i18n="sessions.startRecord">Kaydı Başlat</span>
+            </button>
+          </div>
+        </header>
+
+        <div class="sessions-layout">
+          <!-- Left: Session List -->
+          <aside class="card sessions-sidebar">
+            <div class="card-header">
+              <h3 class="card-title" data-i18n="sessions.recent">Son 25 Oturum</h3>
+            </div>
+            <div id="sessions-list" class="sessions-list"></div>
+          </aside>
+
+          <!-- Right: Session Detail -->
+          <div class="card sessions-detail-card">
+            <div id="session-empty" class="empty-state">
+              <svg class="icon" viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M3 12h4l3-7 4 14 3-7h4" />
+              </svg>
+              <p data-i18n="sessions.empty">İncelemek için soldan bir oturum seçin veya yeni kayıt başlatın.</p>
+            </div>
+
+            <div id="session-detail" class="session-detail hidden">
+              <div class="card-header">
+                <div>
+                  <h2 id="sess-title" class="detail-title">--</h2>
+                  <span id="sess-meta" class="muted-meta tabular">--</span>
+                </div>
+                <div class="detail-actions">
+                  <button type="button" id="btn-export-png" class="btn btn-secondary btn-sm">
+                    <svg class="icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <rect x="3" y="3" width="18" height="18" rx="2" />
+                      <circle cx="8.5" cy="8.5" r="1.5" />
+                      <path d="M21 15l-5-5L5 21" />
+                    </svg>
+                    <span data-i18n="sessions.exportPng">PNG Karne İndir</span>
+                  </button>
+                  <button type="button" id="btn-export-csv" class="btn btn-secondary btn-sm">
+                    <svg class="icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M12 3v12m0 0l-4-4m4 4l4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" />
+                    </svg>
+                    <span data-i18n="sessions.exportCsv">CSV İndir</span>
+                  </button>
+                  <button type="button" id="btn-delete-session" class="btn btn-danger btn-sm">
+                    <svg class="icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14" />
+                    </svg>
+                    <span data-i18n="sessions.delete">Sil</span>
+                  </button>
+                </div>
+              </div>
+
+              <div class="stat-strip">
+                <div class="stat-cell">
+                  <span class="stat-label" data-i18n="sessions.avgFps">Ort. FPS</span>
+                  <strong id="sess-avg-fps" class="stat-val tabular">--</strong>
+                </div>
+                <div class="stat-cell">
+                  <span class="stat-label" data-i18n="sessions.onePctLow">1% Low</span>
+                  <strong id="sess-1low" class="stat-val tabular">--</strong>
+                </div>
+                <div class="stat-cell">
+                  <span class="stat-label" data-i18n="sessions.zeroOnePctLow">0.1% Low</span>
+                  <strong id="sess-01low" class="stat-val tabular">--</strong>
+                </div>
+                <div class="stat-cell">
+                  <span class="stat-label" data-i18n="sessions.stutter">Takılma</span>
+                  <strong id="sess-stutter" class="stat-val tabular">--</strong>
+                </div>
+                <div class="stat-cell">
+                  <span class="stat-label" data-i18n="sessions.maxTemps">Maks CPU / GPU</span>
+                  <strong id="sess-max-temps" class="stat-val tabular">--° / --°</strong>
+                </div>
+              </div>
+
+              <div class="chart-wrap session-chart-wrap">
+                <canvas id="session-chart"></canvas>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 4. SYSTEM & POWER VIEW -->
+      <section id="view-system" class="view">
+        <header class="view-header">
+          <div class="view-title-group">
+            <h1 class="view-title" data-i18n="system.title">Sistem &amp; Güç</h1>
+          </div>
+        </header>
+
+        <!-- Memory Pressure Dial & Auto-Clean -->
+        <article class="card relief-card">
+          <div class="relief-layout">
+            <button type="button" id="btn-relief-dial" class="relief-dial-btn" aria-label="Memory Relief">
+              <svg class="relief-svg" viewBox="0 0 120 120" width="120" height="120" aria-hidden="true">
+                <circle class="relief-track" cx="60" cy="60" r="50" fill="none" stroke-width="8" />
+                <circle class="relief-arc" cx="60" cy="60" r="50" fill="none" stroke-width="8" stroke-linecap="round" />
+              </svg>
+              <span class="relief-center">
+                <span class="relief-label">RAM</span>
+                <span id="relief-pct" class="relief-pct tabular">--%</span>
+              </span>
+            </button>
+
+            <div class="relief-info">
+              <h3 class="card-title" data-i18n="system.reliefTitle">Bellek Basınç Kadranı</h3>
+              <p id="relief-message" class="muted-meta" data-i18n="system.reliefHint">Bekleme (Standby) listesini temizlemek için kadrana tıklayın.</p>
+
+              <div class="relief-controls">
+                <label class="switch-inline" for="chk-auto-ram">
+                  <span class="switch-label" data-i18n="system.autoRam">Otomatik Temizlik</span>
+                  <span class="switch">
+                    <input type="checkbox" id="chk-auto-ram" />
+                    <span class="switch-track"></span>
+                  </span>
+                </label>
+
+                <div class="inline-field">
+                  <label class="form-label" for="num-auto-ram-pct" data-i18n="system.ramPctThreshold">RAM % Eşiği</label>
+                  <input type="number" id="num-auto-ram-pct" class="input input-sm tabular" min="50" max="98" step="1" />
+                </div>
+
+                <div class="inline-field">
+                  <label class="form-label" for="num-auto-ram-gb" data-i18n="system.ramMinStandby">Min Standby (GiB)</label>
+                  <input type="number" id="num-auto-ram-gb" class="input input-sm tabular" min="0.5" max="32" step="0.5" />
+                </div>
+              </div>
+            </div>
+          </div>
+        </article>
+
+        <div class="grid-3">
+          <!-- Windows Power Plan -->
+          <article class="card">
+            <div class="card-header">
+              <h3 class="card-title" data-i18n="system.powerPlans">Windows Güç Planı</h3>
+            </div>
+            <div id="power-plans-list" class="power-plans-list"></div>
+          </article>
+
+          <!-- Game Automation -->
+          <article class="card">
+            <div class="card-header">
+              <h3 class="card-title" data-i18n="system.gameMode">Oyun Otomasyonu</h3>
+            </div>
+            <div class="stack-controls">
+              <label class="switch-row" for="chk-gm-overlay">
+                <span class="switch-label" data-i18n="system.gmOverlay">Oyun açılınca HUD'ı göster</span>
+                <span class="switch">
+                  <input type="checkbox" id="chk-gm-overlay" />
+                  <span class="switch-track"></span>
+                </span>
+              </label>
+
+              <label class="switch-row" for="chk-gm-power">
+                <span class="switch-label" data-i18n="system.gmPower">Otomatik güç planı değiştir</span>
+                <span class="switch">
+                  <input type="checkbox" id="chk-gm-power" />
+                  <span class="switch-track"></span>
+                </span>
+              </label>
+
+              <div class="form-group">
+                <label class="form-label" for="sel-gm-power" data-i18n="system.gmPowerPlan">Hedef Güç Planı</label>
+                <select id="sel-gm-power" class="input"></select>
+              </div>
+
+              <label class="switch-row" for="chk-gm-ram">
+                <span class="switch-label" data-i18n="system.gmRam">Oyun başlarken RAM rahatlat</span>
+                <span class="switch">
+                  <input type="checkbox" id="chk-gm-ram" />
+                  <span class="switch-track"></span>
+                </span>
+              </label>
+            </div>
+          </article>
+
+          <!-- Thermal Alerts -->
+          <article class="card">
+            <div class="card-header">
+              <h3 class="card-title" data-i18n="system.thermalAlerts">Sıcaklık Uyarıları</h3>
+            </div>
+            <div class="stack-controls">
+              <label class="switch-row" for="chk-thermal-alerts">
+                <span class="switch-label" data-i18n="system.alertsEnabled">Uyarı bildirimleri aktif</span>
+                <span class="switch">
+                  <input type="checkbox" id="chk-thermal-alerts" />
+                  <span class="switch-track"></span>
+                </span>
+              </label>
+
+              <div class="form-grid">
+                <div class="form-group">
+                  <label class="form-label" for="num-cpu-thresh" data-i18n="system.cpuThresh">CPU Eşiği (°C)</label>
+                  <input type="number" id="num-cpu-thresh" class="input tabular" min="50" max="110" step="1" />
+                </div>
+
+                <div class="form-group">
+                  <label class="form-label" for="num-gpu-thresh" data-i18n="system.gpuThresh">GPU Eşiği (°C)</label>
+                  <input type="number" id="num-gpu-thresh" class="input tabular" min="50" max="105" step="1" />
+                </div>
+              </div>
+
+              <div class="form-group">
+                <label class="form-label" for="num-sustain-sec" data-i18n="system.sustainSec">Süreklilik (sn)</label>
+                <input type="number" id="num-sustain-sec" class="input tabular" min="1" max="120" step="1" />
+              </div>
+            </div>
+          </article>
+        </div>
+
+        <!-- Live Resource Consumers -->
+        <div class="grid-2">
+          <article class="card">
+            <div class="card-header">
+              <h3 class="card-title" data-i18n="system.topCpu">Anlık CPU Tüketicileri</h3>
+            </div>
+            <div class="table-wrap">
+              <table id="proc-top-cpu" class="proc-table">
+                <thead>
+                  <tr>
+                    <th data-i18n="system.procName">İşlem</th>
+                    <th class="num" data-i18n="system.procCpu">CPU %</th>
+                  </tr>
+                </thead>
+                <tbody></tbody>
+              </table>
+            </div>
+          </article>
+
+          <article class="card">
+            <div class="card-header">
+              <h3 class="card-title" data-i18n="system.topRam">Anlık Bellek Tüketicileri</h3>
+            </div>
+            <div class="table-wrap">
+              <table id="proc-top-ram" class="proc-table">
+                <thead>
+                  <tr>
+                    <th data-i18n="system.procName">İşlem</th>
+                    <th class="num" data-i18n="system.procRam">Bellek</th>
+                  </tr>
+                </thead>
+                <tbody></tbody>
+              </table>
+            </div>
+          </article>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+  <script src="https://morpulse.local/app.js"></script>
+</body>
+</html>

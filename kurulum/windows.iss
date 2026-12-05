@@ -1,5 +1,5 @@
 #ifndef AppVersion
-  #define AppVersion "1.1.0"
+  #define AppVersion "2.0.0"
 #endif
 #ifndef SourceExe
   #define SourceExe "..\MorPulse.exe"
@@ -54,6 +54,7 @@ Filename: "schtasks.exe"; Parameters: "/Delete /TN ""MorPulse"" /F"; Flags: runh
 
 [UninstallDelete]
 Type: filesandordirs; Name: "{localappdata}\MorPulse\runtime"
+Type: filesandordirs; Name: "{localappdata}\MorPulse\webview2"
 
 [Code]
 function IsPawnIoMissing: Boolean;

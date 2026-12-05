@@ -6,10 +6,24 @@ internal static class Metrics
 {
     public const string CpuTemperature = "cpu-temperature";
     public const string CpuPower = "cpu-power";
+    public const string CpuLoad = "cpu-load";
+    public const string CpuClock = "cpu-clock";
     public const string GpuTemperature = "gpu-temperature";
     public const string GpuPower = "gpu-power";
+    public const string GpuLoad = "gpu-load";
+    public const string GpuClock = "gpu-clock";
+    public const string GpuMemoryClock = "gpu-memory-clock";
+    public const string GpuHotSpot = "gpu-hotspot";
+    public const string GpuVramUsed = "gpu-vram-used";
+    public const string GpuVramTotal = "gpu-vram-total";
+    public const string GpuFan = "gpu-fan";
     public const string RamLoad = "ram-load";
     public const string RamUsed = "ram-used";
+    public const string RamStandby = "ram-standby";
+    public const string RamFree = "ram-free";
+    public const string BatteryCharge = "battery-charge";
+    public const string BatteryPower = "battery-power";
+    public const string BatteryWear = "battery-wear";
     public const string Missing = "—";
 
     private static readonly CultureInfo Turkish = CultureInfo.GetCultureInfo("tr-TR");
@@ -22,7 +36,7 @@ internal static class Metrics
         string format = unit switch
         {
             "°C" => "0.##",
-            "%" or "RPM" => "0",
+            "%" or "RPM" or "MHz" => "0",
             _ => "0.0"
         };
         return $"{number.ToString(format, Turkish)} {unit}";

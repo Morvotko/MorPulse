@@ -6,7 +6,7 @@
 ![.NET 10](https://img.shields.io/badge/.NET-10-512BD4)
 ![Windows 11 x64](https://img.shields.io/badge/Windows-11%20x64-0078D4)
 
-Windows 11 x64 için Türkçe donanım paneli ve oyun içi FPS göstergesi. Masaüstünde işlemci ve ekran kartı sıcaklıklarını ibrelerden takip edebilir, oyunda seçtiğin ölçümleri ekranın istediğin köşesinde görebilirsin.
+Windows 11 x64 için Türkçe/İngilizce donanım telemetri kokpiti, benchmark oturum kaydedici ve oyun içi FPS göstergesi. Masaüstünde işlemci, ekran kartı, saat hızı, VRAM ve bellek kırılımını canlı grafiklerle takip edebilir; oyunda seçtiğin ölçümleri ve frametime grafiğini ekranın istediğin noktasında görebilirsin.
 
 **[Windows x64 kurulumunu indir](https://github.com/Morvotko/MorPulse/releases/latest/download/MorPulse-Kurulum-x64.exe)** · [Sürüm notları](https://github.com/Morvotko/MorPulse/releases/latest) · [Değişiklik günlüğü](CHANGELOG.md)
 
@@ -38,11 +38,11 @@ if ($islem.ExitCode -ne 0) { throw "Kurulum tamamlanamadı ($($islem.ExitCode)).
 
 | Özellik | Ne gösterir / ne yapar? |
 | --- | --- |
-| **Donanım paneli** | CPU ve NVIDIA / AMD / Intel GPU sıcaklık, güç ve kullanım; RAM doluluk oranı ile kullanılan/toplam bellek, disk ve fan ölçümleri. |
-| **Sıcaklık eşikleri** | Özelleştirilebilir CPU/GPU uyarı eşikleri ve oturum min/maks takibi. |
-| **Oyun göstergesi** | CPU, GPU, FPS, **1% Low FPS** ve **Kare süresi (ms)**; 4 köşe konumu, renk/boyut/saydamlık canlı önizleme ve **`Ctrl+Shift+O`** global kısayolu. |
-| **Windows ile başlatma** | Görev Zamanlayıcı üzerinden tek tıkla başlangıç ayarı. |
-| **Arka planı rahatlat** | Windows’tan yinelenen RAM sayfalarını birleştirmesini ister ve sonucu bildirir. Açık uygulamalar çalışmaya devam eder. |
+| **Telemetri Kokpiti** | CPU/GPU sıcaklık, saat hızı (MHz), güç (W), kullanım (%), Hot Spot, VRAM, Fan %, 5 dakikalık canlı grafikler, 3 katmanlı RAM kırılımı ve dizüstü pil takibi. |
+| **Pro Oyun HUD'ı** | Yatay, dikey veya minimal düzen; CPU/GPU °C ve %, VRAM, W, FPS, **1% / 0.1% Low FPS**, **Kare süresi (ms)** ve **canlı Frametime grafiği**; piksel ofseti ve özelleştirilebilir kısayol (`Ctrl+Shift+O`). |
+| **Oturumlar (Benchmark)** | Oyun oturumlarını otomatik veya `Ctrl+Shift+R` ile kaydeder; Ort. FPS, 1%/0.1% Low, takılma (stutter) sayısı, maks. sıcaklıklar ve tek tıkla **PNG karne / CSV** çıktı. |
+| **Sistem & Güç** | Mor basınç kadranlı gerçek Standby+Combining RAM temizleyici (otomatik eşik destekli), tek tıkla **Windows Güç Planı** seçimi, **Oyun Otomasyonu** ve Top 5 CPU/RAM süreç izleyici. |
+| **TR \| EN & Başlangıç** | Canlı Türkçe/İngilizce geçişi, sürdürülebilir sıcaklık eşiği uyarıları ve Görev Zamanlayıcı ile tek tıkla Windows ile başlatma. |
 
 **Oyunda kullanmak için** ikinci sekmede **Göstergeyi aç** düğmesine bas veya herhangi bir ekranda **`Ctrl+Shift+O`** kısayolunu kullan. Gösterge pencereli ve kenarlıksız tam ekran oyunlar için tasarlanmıştır; özel tam ekran modunda görünmeyebilir.
 

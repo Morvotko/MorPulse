@@ -6,6 +6,20 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) standardına day
 
 ## [Unreleased]
 
+## [2.0.0] - 2026-12-03
+
+### Değiştirilenler
+- Masaüstü arayüzü klasik WinForms pencerelerinden **WebView2 hibrit kokpit arayüzüne** taşındı (mat karbon siyahı tasarım, ince ayırıcılar, kontrollü MorPulse moru vurgu, anlık otomatik kayıt, pencere gizlendiğinde `TrySuspendAsync()` ile sıfır arka plan yükü).
+- Tüm ayarlar `%LocalAppData%\MorPulse\ayarlar.json` altında birleştirildi (mevcut `esikler.json` değerleri otomatik göç edilir).
+
+### Eklenenler
+- **Genişletilmiş donanım telemetrisi:** CPU/GPU saat hızları (MHz), GPU Hot Spot, VRAM kullanımı/toplam, GPU Fan %, 3 katmanlı RAM kırılımı (Aktif / Bekleme / Boş) ve dizüstü sistemlerde otomatik pil gücü/sağlık takibi.
+- **Canlı zaman serisi grafikleri:** 60 sn ve 5 dk pencereli CPU/GPU sıcaklık ve güç grafikleri.
+- **Pro Oyun HUD'ı:** 3 düzen (Yatay / Dikey / Minimal), canlı Frametime (ms) grafiği, `0.1% Low FPS`, `CPU %`, `GPU %`, `VRAM`, `Güç (W)`, X/Y piksel ofseti ve özelleştirilebilir çift global kısayol (`Ctrl+Shift+O` ve `Ctrl+Shift+R`).
+- **Oyun Oturum Karnesi & Benchmark:** Oyun oturumlarını otomatik veya manuel kaydetme (son 25 oturum), takılma (stutter) analizi ve tek tıkla paylaşılabilir **1200×630 PNG karne** / **CSV** dışa aktarma.
+- **Sistem & Güç Merkezi:** MorPulse moru basınç kadranlı gerçek Standby+Combining RAM rahatlatıcı (otomatik eşik temizliği dahil), `powrprof.dll` üzerinden tek tıkla Windows Güç Planı değiştirme, akıllı **Oyun Otomasyonu**, sürdürülebilir sıcaklık uyarıları, Top 5 CPU/RAM süreç izleyici ve canlı **TR | EN** dil desteği.
+- Çekirdek telemetri, kare analizi, oturum kaydı, eşik uyarıları ve ayarlar için xUnit birim test paketi ve otomatik temizlikli `build.ps1`.
+
 ## [1.1.0] - 2026-12-02
 
 ### Değiştirilenler
@@ -33,6 +47,7 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) standardına day
 - `Intel PresentMon` entegrasyonu ile oyun içi FPS göstergesi (overlay).
 - Sistem tepsisi (tray) desteği, tek dosya (self-contained) taşınabilir derleme ve Inno Setup tabanlı x64 kurulum paketi.
 
-[Unreleased]: https://github.com/Morvotko/MorPulse/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/Morvotko/MorPulse/compare/v2.0.0...HEAD
+[2.0.0]: https://github.com/Morvotko/MorPulse/compare/v1.1.0...v2.0.0
 [1.1.0]: https://github.com/Morvotko/MorPulse/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/Morvotko/MorPulse/releases/tag/v1.0.0

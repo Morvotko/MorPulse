@@ -3,7 +3,13 @@ using System.Globalization;
 
 namespace MorPulse;
 
-internal readonly record struct FrameMetrics(double Fps, double Low1PercentFps, double FrameTimeMs);
+internal readonly record struct FrameMetrics(
+    double Fps,
+    double Low1PercentFps,
+    double Low01PercentFps,
+    double FrameTimeMs,
+    int StutterCount,
+    double[] RecentFrameTimesMs);
 
 internal sealed class FrameRate
 {
@@ -97,6 +103,18 @@ internal sealed class FrameRate
             double avgFrameTimeMs = total / count;
             double fps = 1000.0 / avgFrameTimeMs;
 
+            int recentCount = Math.Min(count, 60);
+            double[] recentFrameTimesMs = new double[recentCount];
+            Array.Copy(durationBuffer, count - recentCount, recentFrameTimesMs, 0, recentCount);
+
+            double stutterThresholdMs = Math.Max(25.0, avgFrameTimeMs * 2.0);
+            int stutterCount = 0;
+            for (int i = 0; i < count; i++)
+            {
+                if (durationBuffer[i] > stutterThresholdMs)
+                    stutterCount++;
+            }
+
             Array.Sort(durationBuffer, 0, count);
             int slowestCount = Math.Clamp((int)Math.Ceiling(count * 0.01), 1, count);
             double worstSum = 0;
@@ -106,7 +124,15 @@ internal sealed class FrameRate
             double worstAvgMs = worstSum / slowestCount;
             double low1 = worstAvgMs > 0 ? Math.Min(fps, 1000.0 / worstAvgMs) : fps;
 
-            return new FrameMetrics(fps, low1, avgFrameTimeMs);
+            int slowest01Count = Math.Clamp((int)Math.Ceiling(count * 0.001), 1, count);
+            double worst01Sum = 0;
+            for (int i = count - slowest01Count; i < count; i++)
+                worst01Sum += durationBuffer[i];
+
+            double worst01AvgMs = worst01Sum / slowest01Count;
+            double low01 = worst01AvgMs > 0 ? Math.Min(low1, 1000.0 / worst01AvgMs) : low1;
+
+            return new FrameMetrics(fps, low1, low01, avgFrameTimeMs, stutterCount, recentFrameTimesMs);
         }
     }
 

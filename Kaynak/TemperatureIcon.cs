@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.InteropServices;
 
@@ -9,6 +10,7 @@ internal sealed class TemperatureIcon : IDisposable
     private readonly NotifyIcon icon;
     private Icon? image;
     private (string Number, bool Hot)? last;
+    private bool disposed;
 
     public TemperatureIcon(ContextMenuStrip menu)
     {
@@ -69,8 +71,28 @@ internal sealed class TemperatureIcon : IDisposable
         }
     }
 
+    public void ShowAlert(string title, string message)
+    {
+        if (disposed || !icon.Visible || string.IsNullOrWhiteSpace(message))
+            return;
+
+        try
+        {
+            string safeTitle = string.IsNullOrWhiteSpace(title) ? "MorPulse" : title;
+            icon.ShowBalloonTip(4000, safeTitle, message, ToolTipIcon.Warning);
+        }
+        catch (Exception ex) when (ex is ObjectDisposedException or InvalidOperationException)
+        {
+            Debug.WriteLine(ex);
+        }
+    }
+
     public void Dispose()
     {
+        if (disposed)
+            return;
+
+        disposed = true;
         icon.Visible = false;
         icon.Dispose();
         image?.Dispose();

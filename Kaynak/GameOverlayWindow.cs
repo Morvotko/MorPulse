@@ -9,11 +9,7 @@ internal sealed class GameOverlayWindow : Form
     private const uint SwpShowWindow = 0x0040;
 
     private readonly OverlayVisual visual = new();
-    private float? cpu;
-    private float? gpu;
-    private int? fps;
-    private int? low1Percent;
-    private double? frameTimeMs;
+    private OverlaySnapshot snapshot = new(null, null, null, null, null, null, null, null, null, null, null, null, null);
     private ThresholdSettings thresholds = ThresholdSettings.Default;
     private OverlayPreferences preferences = OverlayPreferences.Default;
 
@@ -48,6 +44,15 @@ internal sealed class GameOverlayWindow : Form
         ThresholdSettings settings, int? framesPerSecond, OverlayPreferences appearance,
         int? low1PercentFps = null, double? frameTimeMs = null)
     {
+        var compat = new OverlaySnapshot(
+            cpuTemperature, null, null,
+            gpuTemperature, null, null, null, null,
+            framesPerSecond, low1PercentFps, null, frameTimeMs, null);
+        Display(target, compat, settings, appearance);
+    }
+
+    public void Display(GameTarget target, OverlaySnapshot snapshot, ThresholdSettings settings, OverlayPreferences appearance)
+    {
         int margin = target.Scale(12);
         Size size = OverlayVisual.ScaledSize(appearance, target.ScaleFactor,
             new Size(target.Area.Width - 2 * margin, target.Area.Height - 2 * margin));
@@ -59,7 +64,8 @@ internal sealed class GameOverlayWindow : Form
 
         bool appearanceChanged = preferences != appearance;
         preferences = appearance;
-        Point position = PositionForCorner(target.Area, size, margin, appearance.Corner);
+        Point position = PositionForCorner(target.Area, size, margin, appearance.Corner,
+            target.Scale(appearance.OffsetX), target.Scale(appearance.OffsetY));
         var bounds = new Rectangle(position, size);
         if (Bounds != bounds)
             Bounds = bounds;
@@ -67,16 +73,9 @@ internal sealed class GameOverlayWindow : Form
         if (appearanceChanged && IsHandleCreated)
             ApplyOpacity();
 
-        if (appearanceChanged || thresholds != settings || fps != framesPerSecond ||
-            low1Percent != low1PercentFps || !SameFrameTime(this.frameTimeMs, frameTimeMs) ||
-            !SameTemperature(cpu, cpuTemperature, settings.Cpu, appearance) ||
-            !SameTemperature(gpu, gpuTemperature, settings.Gpu, appearance))
+        if (appearanceChanged || thresholds != settings || !SameSnapshot(this.snapshot, snapshot, settings, appearance))
         {
-            cpu = cpuTemperature;
-            gpu = gpuTemperature;
-            fps = framesPerSecond;
-            low1Percent = low1PercentFps;
-            this.frameTimeMs = frameTimeMs;
+            this.snapshot = snapshot with { RecentFrameTimesMs = snapshot.RecentFrameTimesMs?.ToArray() };
             thresholds = settings;
             Invalidate();
         }
@@ -88,18 +87,47 @@ internal sealed class GameOverlayWindow : Form
             SwpNoActivate | SwpShowWindow);
     }
 
-    private static Point PositionForCorner(Rectangle area, Size size, int margin, OverlayCorner corner)
+    private static Point PositionForCorner(Rectangle area, Size size, int margin, OverlayCorner corner, int offsetX, int offsetY)
     {
         (int rawX, int rawY) = corner switch
         {
-            OverlayCorner.TopRight => (area.Right - margin - size.Width, area.Top + margin),
-            OverlayCorner.BottomLeft => (area.Left + margin, area.Bottom - margin - size.Height),
-            OverlayCorner.BottomRight => (area.Right - margin - size.Width, area.Bottom - margin - size.Height),
-            _ => (area.Left + margin, area.Top + margin)
+            OverlayCorner.TopRight => (area.Right - margin - size.Width + offsetX, area.Top + margin + offsetY),
+            OverlayCorner.BottomLeft => (area.Left + margin + offsetX, area.Bottom - margin - size.Height + offsetY),
+            OverlayCorner.BottomRight => (area.Right - margin - size.Width + offsetX, area.Bottom - margin - size.Height + offsetY),
+            _ => (area.Left + margin + offsetX, area.Top + margin + offsetY)
         };
         int maxX = Math.Max(area.Left, area.Right - size.Width);
         int maxY = Math.Max(area.Top, area.Bottom - size.Height);
         return new Point(Math.Clamp(rawX, area.Left, maxX), Math.Clamp(rawY, area.Top, maxY));
+    }
+
+    private static bool SameSnapshot(OverlaySnapshot previous, OverlaySnapshot current, ThresholdSettings settings, OverlayPreferences appearance) =>
+        SameTemperature(previous.CpuTemp, current.CpuTemp, settings.Cpu, appearance) &&
+        SameTemperature(previous.GpuTemp, current.GpuTemp, settings.Gpu, appearance) &&
+        SameRounded(previous.CpuLoad, current.CpuLoad) &&
+        SameRounded(previous.GpuLoad, current.GpuLoad) &&
+        SameRounded(previous.CpuPower, current.CpuPower) &&
+        SameRounded(previous.GpuPower, current.GpuPower) &&
+        SameOneDecimal(previous.GpuVramUsed, current.GpuVramUsed) &&
+        SameOneDecimal(previous.GpuVramTotal, current.GpuVramTotal) &&
+        previous.Fps == current.Fps &&
+        previous.Low1Percent == current.Low1Percent &&
+        previous.Low01Percent == current.Low01Percent &&
+        SameFrameTime(previous.FrameTimeMs, current.FrameTimeMs) &&
+        (!appearance.ShowFrametimeGraph || SameFrameTimeArray(previous.RecentFrameTimesMs, current.RecentFrameTimesMs));
+
+    private static bool SameRounded(float? previous, float? current)
+    {
+        float? oldRounded = previous is float o && float.IsFinite(o) ? MathF.Round(o) : null;
+        float? newRounded = current is float n && float.IsFinite(n) ? MathF.Round(n) : null;
+        return oldRounded == newRounded;
+    }
+
+    private static bool SameOneDecimal(float? previous, float? current)
+    {
+        double? oldRounded = previous is float o && float.IsFinite(o) ? Math.Round(o, 1) : null;
+        double? newRounded = current is float n && float.IsFinite(n) ? Math.Round(n, 1) : null;
+        return oldRounded == newRounded;
     }
 
     private static bool SameFrameTime(double? previous, double? current)
@@ -107,6 +135,20 @@ internal sealed class GameOverlayWindow : Form
         double? oldRounded = previous is double oldValue && double.IsFinite(oldValue) ? Math.Round(oldValue, 1) : null;
         double? newRounded = current is double newValue && double.IsFinite(newValue) ? Math.Round(newValue, 1) : null;
         return oldRounded == newRounded;
+    }
+
+    private static bool SameFrameTimeArray(double[]? previous, double[]? current)
+    {
+        if (ReferenceEquals(previous, current))
+            return true;
+        if (previous is null || current is null || previous.Length != current.Length)
+            return false;
+        for (int i = 0; i < previous.Length; i++)
+        {
+            if (!SameFrameTime(previous[i], current[i]))
+                return false;
+        }
+        return true;
     }
 
     private static bool SameTemperature(float? previous, float? current, int threshold, OverlayPreferences appearance) =>
@@ -127,7 +169,7 @@ internal sealed class GameOverlayWindow : Form
     protected override void OnPaint(PaintEventArgs e)
     {
         base.OnPaint(e);
-        visual.Draw(e.Graphics, ClientRectangle, preferences, cpu, gpu, fps, thresholds, low1Percent, frameTimeMs);
+        visual.Draw(e.Graphics, ClientRectangle, preferences, snapshot, thresholds);
     }
 
     protected override void Dispose(bool disposing)
